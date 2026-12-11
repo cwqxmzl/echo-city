@@ -5,7 +5,14 @@ const { pathToFileURL } = require('url');
 const { JSDOM } = require('jsdom');
 const INDEX_PATH = path.join(__dirname, 'index.html');
 const html = fs.readFileSync(INDEX_PATH, 'utf8');
-const gameSource = fs.readFileSync(path.join(__dirname, 'src', 'game.js'), 'utf8');
+// 游戏源码已按领域拆分为 src/game/*.js，拼接顺序由 build.js 决定。
+const GAME_SRC_DIR = path.join(__dirname, 'src', 'game');
+const GAME_MODULES = fs.existsSync(GAME_SRC_DIR)
+  ? fs.readdirSync(GAME_SRC_DIR).filter(f => f.endsWith('.js')).sort()
+  : [];
+const gameSource = GAME_MODULES
+  .map(f => fs.readFileSync(path.join(GAME_SRC_DIR, f), 'utf8'))
+  .join('\n');
 const dom = new JSDOM(html, {
   runScripts: 'dangerously',
   pretendToBeVisual: true,
@@ -1366,6 +1373,23 @@ step('45. 可维护源码与单文件产物', () => {
   ok('HTML字符串内联onclick零残留', !/\sonclick\s*=/i.test(gameSource));
   ok('单文件无外部脚本依赖', !/<script\b[^>]*\bsrc\s*=/i.test(html));
   ok('window全局测试接口保留', ['boot','newRun','applyClass','saveSave','loadSave','storageGet','storageSet','storageRemove','aiStart'].every(k=>typeof w[k]==='function'));
+});
+step('45. 源码按领域拆分且构建清单完整', () => {
+  const buildSource = fs.readFileSync(path.join(__dirname, 'build.js'), 'utf8');
+  ok('模块目录存在且非空', GAME_MODULES.length > 0);
+  ok('模块数=11', GAME_MODULES.length === 11, String(GAME_MODULES.length));
+  // build.js 的拼接清单必须与目录内文件一一对应，避免新增模块却忘记接线
+  const listed = [...buildSource.matchAll(/src\/game\/([\w.-]+\.js)/g)].map(m => m[1]).sort();
+  ok('build.js 已登记全部模块', listed.join(',') === GAME_MODULES.join(','), 'listed=' + listed.join(','));
+  ok('模块顺序符合命名编号', GAME_MODULES.join('') === GAME_MODULES.slice().sort().join(''));
+  ok('旧单文件 src/game.js 已移除', !fs.existsSync(path.join(__dirname, 'src', 'game.js')));
+  // 每个模块都能独立解析，避免拆分引入半截语法
+  let bad = [];
+  for (const f of GAME_MODULES) {
+    try { new (require('vm').Script)(fs.readFileSync(path.join(GAME_SRC_DIR, f), 'utf8'), { filename: f }); }
+    catch (e) { bad.push(f); }
+  }
+  ok('每个模块均可独立解析', bad.length === 0, bad.join(','));
 });
 step('45. 写入失败后读取内存最新值', () => {
   const r = G(`(() => {

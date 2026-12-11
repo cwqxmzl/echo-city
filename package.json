@@ -7,15 +7,15 @@
   "scripts": {
     "build": "node build.js",
     "check:build": "node build.js --check",
-    "check:syntax": "node --check src/storage.js && node --check src/game.js && node --check build.js && node --check _validate.js && node --check _smoke.js",
+    "check:syntax": "node scripts/check-syntax.js",
     "validate": "node _validate.js",
     "smoke": "node _smoke.js",
     "test": "npm run check:build && npm run check:syntax && npm run validate && npm run smoke"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
-  "dependencies": {
+  "license": "MIT",
+  "devDependencies": {
     "jsdom": "^30.0.1"
   }
 }

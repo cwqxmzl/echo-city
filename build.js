@@ -5,9 +5,25 @@ const path = require('path');
 const ROOT = __dirname;
 const TEMPLATE_FILE = path.join(ROOT, 'index.template.html');
 const OUTPUT_FILE = path.join(ROOT, 'index.html');
+// 拼接顺序即运行时依赖顺序：数据 → 状态 → 剧情 → 战斗 → 世界 → 界面 → 视图。
+// 所有文件合并进同一个 <script>，因此它们共享同一个全局作用域（保持原有经典脚本语义）。
+const GAME_SOURCES = [
+  ['src/game/00-data-core.js', '品级 / 天赋 / 职业 / 技能 / 道具 / 敌人等基础数据'],
+  ['src/game/10-data-worlds.js', '20 个跨世界箱庭世界定义、入场剧情与特色玩法'],
+  ['src/game/20-data-meta.js', '队友 / 外挂 / 词条 / 数值平衡 / 区域 / 事件池 / 结局 / 章节事件图 / 自定义剧本'],
+  ['src/game/30-core.js', '工具函数 / 全局状态 / STATE_KEYS / 存档读档'],
+  ['src/game/40-progress.js', '属性 / 天赋抽取 / 开局初始化 / 职业 / 经验升级 / 背包 / 文本填充'],
+  ['src/game/50-story.js', '安科骰子 / 节点渲染 / 跨周目态度 / 死亡结算 / 选项结算 / 重掷'],
+  ['src/game/60-battle.js', '战斗核心 / 星铁式队友战斗 / 自动战斗'],
+  ['src/game/70-world.js', '世界产物 / 搜打撤探索 / 外挂选择 / 入场 / 剧情线 / 世界模拟器'],
+  ['src/game/80-hub.js', '箱庭地图与区域探索 / 万界枢纽'],
+  ['src/game/85-panels.js', '情绪权重 / 回声档案 / 天气时间 / 事件权重'],
+  ['src/game/90-views.js', '死亡轮回 / 结局 / 标题视图 / 启动'],
+];
+
 const SOURCE_FILES = [
   path.join(ROOT, 'src', 'storage.js'),
-  path.join(ROOT, 'src', 'game.js')
+  ...GAME_SOURCES.map(([file]) => path.join(ROOT, file)),
 ];
 const MARKER = '<script>\n/*__ECHO_CITY_SCRIPTS__*/\n</script>';
 
