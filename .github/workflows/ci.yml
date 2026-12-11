@@ -31,3 +31,8 @@ jobs:
       # 与冒烟分开跑，失败时定位更清晰；耗时约 25 秒。
       - name: 运行随机走查（fuzz）
         run: npm run fuzz
+
+      # 异步竞态回归：保留真实定时器，验证「回调被安排后状态被清空」不报错。
+      # 冒烟把 setTimeout 换成同步执行，测不到这类问题；耗时约 5 秒。
+      - name: 运行异步竞态回归（race）
+        run: npm run race

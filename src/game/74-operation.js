@@ -321,6 +321,7 @@ function opWithdraw(){
   const dc = 42 + Math.min(OP.steps*2, 20);
   const res = runCheck('agi', dc, '撤离 · 离开战区');
   setTimeout(()=>{
+    if(!OP) return; // 撤离结算期间 OP 可能已被清空（迟到回调不解引用 null）
     OP.log.push(`【骰】撤离：1d100 = ${res.roll}${res.mod>0?'+'+res.mod:''} = ${res.total} ／ 难度 ${dc} ${res.success?'　判定成功':'　判定失败'}`);
     if(res.success){ opWithdrawSuccess(false); }
     else { opWithdrawFail(false); }
@@ -336,6 +337,7 @@ function opForceWithdraw(){
   const dc = 58 + Math.min(OP.steps, 12);
   const res = runCheck('agi', dc, '强制撤离 · 强行突围');
   setTimeout(()=>{
+    if(!OP) return; // 强制撤离结算同样需要判空
     OP.log.push(`【骰】强制撤离：1d100 = ${res.roll}${res.mod>0?'+'+res.mod:''} = ${res.total} ／ 难度 ${dc} ${res.success?'　判定成功':'　判定失败'}`);
     if(res.success){ opWithdrawSuccess(true); }
     else { opWithdrawFail(true); }

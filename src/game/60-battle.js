@@ -556,6 +556,8 @@ function combatVictory(){
       let bonusTxt = grantTreasure(t, w);
       OP.collected.push(t.n);
       setTimeout(()=>{
+        // 这 900ms 内 OP 可能已被「返回任务板」清空；迟到的回调不应解引用 null。
+        if(!OP) return;
         OP.phase='explore';
         OP.log.push(`你击败了「${w.name}」的守卫，它掉落了战利品——${bonusTxt}`);
         OP.log.push('战斗结束。你仍在这片箱庭里——继续搜索，或者带着收获撤离。');
