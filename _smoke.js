@@ -586,10 +586,15 @@ step('永恒防御（SSS·一切防御技能自动升金）', () => {
   G('window.rand=(n)=>Math.floor(Math.random()*n)');
   ok('狂徒·金每回合回血', hp1 > Math.floor(G('S.maxHp')*0.5));
   // 无敌·金（致命伤害 40% 免疫）
+  // 注意：显式清理上一段可能留下的战斗状态（CB/OP），让本段自包含，
+  // 否则 startCombat 可能因残留状态提前返回，导致本断言偶发失败。
+  G('CB=null;');
   G('setRandSeed(7); boot(); newRun(); applyClass("sword"); S.talents=["eternal"]; startCombat("w_sky",null,"death",{})');
+  const immuneCombatReady = G('!!CB');
   G('S.stats.agi=-60; S.equip.weapon=null; S.equip.armor=null; S.hp=1; CB.dc=999; CB.hp=999; window.rand=(n)=> n===4 ? 0 : 30');
   G('combatEnemyTurn()');
-  ok('无敌·金致命免疫', G('S.hp>=1 && CB._eternalInv===true'));
+  ok('无敌·金致命免疫', G('S.hp>=1 && CB && CB._eternalInv===true'),
+    'combatReady=' + String(immuneCombatReady) + ' hp=' + String(G('S.hp')) + ' inv=' + String(G('CB && CB._eternalInv')));
   G('window.rand=(n)=>Math.floor(Math.random()*n)');
 });
 step('典型世界特色机制', () => {
@@ -1565,6 +1570,74 @@ step('47. CB 为 null 时战斗动作不报错', () => {
   ok('CB 为 null 时战斗动作不抛错', !!(parsed && parsed.errs && parsed.errs.length === 0),
     parsed && parsed.errs ? parsed.errs.slice(0, 3).join(' | ') : 'n/a');
   ok('CB 为 null 时命运点不被误扣', !!(parsed && parsed.fateUnchanged === true));
+});
+
+console.log('== 48. 搜打撤残局守卫 ==');
+step('48. OP 为 null 时操作函数不报错', () => {
+  // 撤离 / 遭遇战都走 700~800ms 定时器结算；若这期间 OP 被「返回」清空，
+  // 迟到的回调不应解引用 null（快速连点这类竞态）。
+  const r = G(`(function(){
+    var oldOP = OP;
+    var goldBefore = S.gold;
+    OP = null;
+    var errs = [];
+    ['opExplore','opExploreFight','opExploreTrap','opCombat','opWithdraw','opForceWithdraw',
+     'opWithdrawSuccess','opWithdrawFail','renderOperation'].forEach(function(fn){
+      try { window[fn](); } catch (e) { errs.push(fn + ': ' + e.message); }
+    });
+    var goldUnchanged = S.gold === goldBefore;
+    OP = oldOP;
+    return JSON.stringify({ errs: errs, goldUnchanged: goldUnchanged });
+  })()`);
+  const parsed = (() => { try { return JSON.parse(r); } catch (e) { return null; } })();
+  ok('OP 为 null 时操作函数不抛错', !!(parsed && parsed.errs && parsed.errs.length === 0),
+    parsed && parsed.errs ? parsed.errs.slice(0, 3).join(' | ') : 'n/a');
+  ok('OP 为 null 时不改动资源', !!(parsed && parsed.goldUnchanged === true));
+});
+
+console.log('== 49. 跨周目数据隔离 ==');
+const CYCLE_TABLES = ['GRADE','TALENTS','CLASSES','SKILLS','ITEMS','ENEMIES',
+  'WORLD_STORIES','WORLD_ENDINGS','WORLDS','TEAMMATES','ALLY_COMBAT','EXTERNAL_BUFFS',
+  'TAG_POOL','TAG_SETS','QUESTS','ULTIMATES','LOCATIONS','EVENTS','ENDINGS','NODES'];
+step('49. 全局数据表跨周目不变', () => {
+  // 用序列化内容的哈希对比（长度对比太弱：数值 1→2 长度不变，会漏检）
+  const snapExpr = `(function(){
+    function hash(s){ var x = 5381; for (var i = 0; i < s.length; i++) { x = ((x << 5) + x + s.charCodeAt(i)) | 0; } return x; }
+    var tables = ${JSON.stringify(CYCLE_TABLES)};
+    var out = {};
+    tables.forEach(function(t){
+      out[t] = (typeof window[t] === 'undefined' && typeof eval('typeof ' + t) === 'undefined')
+        ? 'MISSING' : hash(JSON.stringify(eval(t)));
+    });
+    return JSON.stringify(out);
+  })()`;
+  const before = G(snapExpr);
+  const runBefore = G('S.run');
+  const echoBefore = G('S.echoes || 0');
+  G(`(function(){ S.gold = 777; S.hp = 5; S.echoes = (S.echoes||0) + 3;
+      S.items = ['potion']; S.skills = ['blade']; S.nodeId = 'c1_intro'; S.level = 5; })()`);
+  for (let i = 0; i < 3; i++) G('resetRun();');
+  const after = G(snapExpr);
+  ok('全局数据表跨周目保持不变', typeof before === 'string' && before === after,
+    String(before).slice(0, 120) + ' vs ' + String(after).slice(0, 120));
+  ok('周目计数随轮回递增', G('S.run') === runBefore + 3, String(runBefore) + ' -> ' + String(G('S.run')));
+  G('window.__echoBefore = ' + JSON.stringify(echoBefore) + ';');
+});
+
+step('49. 每局状态正确重置', () => {
+  const st = (() => { try { return JSON.parse(G(`JSON.stringify({
+    cls: S.cls, skills: (S.skills||[]).length, nodeId: S.nodeId,
+    items: (S.items||[]).length, level: S.level,
+    hp: S.hp, maxHp: S.maxHp, gold: S.gold,
+    echoes: S.echoes, totalRuns: S.totalRuns
+  })`)); } catch (e) { return null; } })();
+  ok('职业/技能/节点/道具/等级已重置',
+    !!(st && st.cls === null && st.skills === 0 && st.nodeId === null && st.items === 0 && st.level === 1),
+    JSON.stringify(st));
+  ok('生命回满、金币回到开局值', !!(st && st.hp === st.maxHp && st.gold >= 40),
+    st ? st.hp + '/' + st.maxHp + ' gold=' + st.gold : 'n/a');
+  ok('跨周目数据仍保留（回声碎片）', !!(st && st.echoes >= (G('window.__echoBefore') || 0) + 3),
+    st ? String(st.echoes) + ' vs 基线 ' + String(G('window.__echoBefore')) : 'n/a');
 });
 
 console.log('\n== 汇总 ==');

@@ -81,6 +81,9 @@ function opPhaseIndex(){
   return 2;
 }
 function renderOperation(){
+  // OP 可能在异步结算（撤离/遭遇战定时器）期间被「返回」清空；
+  // 所有操作函数统一做判空，避免迟到的回调解引用 null。
+  if(!OP) return;
   const v = $('view-operation');
   const w = OP.world;
   let body='';
@@ -136,6 +139,7 @@ function renderOperation(){
   $('view').scrollTop=0; window.scrollTo({top:0});
 }
 function opExplore(){
+  if(!OP) return;
   OP.steps++;
   OP.hot++;
   const w = OP.world;
@@ -223,6 +227,7 @@ function opExploreLoot(tagInsight){
   renderOperation();
 }
 function opExploreFight(){
+  if(!OP) return;
   const w = OP.world;
   OP.phase = 'combat';
   OP.log.push(`惊动了「${w.name}」的守卫——它朝你扑了过来！`);
@@ -231,6 +236,7 @@ function opExploreFight(){
   setTimeout(()=>opCombat(true), 800);
 }
 function opExploreTrap(){
+  if(!OP) return;
   const w = OP.world;
   const r = rand(100);
   let line='';
@@ -251,6 +257,7 @@ function opExploreTrap(){
   renderOperation();
 }
 function opCombat(isExplore){
+  if(!OP) return;
   startCombat(OP.world.enemy, null, 'death', {opMode:true, opBonus:0, opExplore:!!isExplore});
 }
 function opWorldReward(){
@@ -307,6 +314,7 @@ function opWithdrawFromCombat(){
   renderOperation();
 }
 function opWithdraw(){
+  if(!OP) return;
   OP.phase = 'withdrawing';
   renderOperation();
   const w = OP.world;
@@ -321,6 +329,7 @@ function opWithdraw(){
   }, 700);
 }
 function opForceWithdraw(){
+  if(!OP) return;
   OP.phase = 'withdrawing';
   renderOperation();
   const w = OP.world;
@@ -336,6 +345,7 @@ function opForceWithdraw(){
 }
 /* 撤离结算：主动 / 强制 */
 function opWithdrawSuccess(forced){
+  if(!OP) return;
   const w = OP.world;
   const rw = opWorldReward();
   let goldGain = 25 + (rw.first? w.base : 0);
@@ -377,6 +387,7 @@ function opWithdrawSuccess(forced){
   };
 }
 function opWithdrawFail(forced){
+  if(!OP) return;
   const w = OP.world;
   const lost = Math.floor(S.gold/4);
   S.gold -= lost;
