@@ -88,6 +88,10 @@ function talentByGrade(g){
 
 /* ---------- 每局初始化 ---------- */
 function newRun(){
+  // 跨轮回单例统一清场：上一局的战斗/搜打撤/待跳剧情/骰面/当前节点不得残留到下一局
+  //（残留 OP 会让普通战斗死亡误判「圣巢深渊·魂」，残留骰面会串进下一次判定）
+  CB=null; OP=null;
+  S._pendingDice=null; S._curNode=null; S._pendingWinNode=null;
   S._mood = moodClamp(Math.round((S._legacyMood||0)*0.5)); S._acts = {comfort:0,smite:0,loot:0};
   S._phase = rand(4); S._weather = ['calm','calm','fog','rain'][rand(4)];
   S.stats = newStats();

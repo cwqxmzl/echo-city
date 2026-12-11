@@ -1210,7 +1210,9 @@ step('第三十轮：词条 Build 流派体系扩展（4套→8套·破军/流�
   ok('幻灵流激活（spirit+wraith）', G('(function(){ S.equippedTags=["spirit","wraith"]; var a=tagSetActive(); S.equippedTags=[]; return a.indexOf("summon")>=0; })()'));
   ok('D级单枚不误激活流派（需组合）', G('(function(){ S.equippedTags=["thrust"]; var a=tagSetActive(); S.equippedTags=[]; return a.length===0; })()'));
   ok('万般词条计入新流派（omni+thrust 激活破军）', G('(function(){ S.equippedTags=["omni","thrust"]; var a=tagSetActive(); S.equippedTags=[]; return a.indexOf("punch")>=0 && a.indexOf("crit")<0; })()'));
-  ok('healOnHit 回春回复（vital 6%）', G('(function(){ S.equippedTags=["mend","vital"]; S.maxHp=200; S.hp=100; var h=healOnHit(30); S.equippedTags=[]; return h>=12 && S.hp===112; })()'));
+  // 直接调用 healOnHit 需要一个战斗上下文（真实路径由 combatEnemyTurn 提供 CB），
+  // newRun 清空 CB 后这里显式搭一个最小 CB，避免测试依赖其它用例残留的单例。
+  ok('healOnHit 回春回复（vital 6%）', G('(function(){ var oldCB=CB; CB={id:"ghost",hp:500,max:500}; S.equippedTags=["mend","vital"]; S.maxHp=200; S.hp=100; var h=healOnHit(30); CB=oldCB; S.equippedTags=[]; return h>=12 && S.hp===112; })()'));
   ok('healOnHit 无词条不回复', G('(function(){ S.equippedTags=[]; S.maxHp=200; S.hp=100; var h=healOnHit(30); return h===0 && S.hp===100; })()'));
   ok('swiftCounter 闪避反击触发', G('(function(){ S.equippedTags=["agile","afterimage"]; S.stats.str=20; CB={id:"ghost",hp:500,max:500}; var old=window.rand; window.rand=function(){ return 10; }; swiftCounter(); window.rand=old; S.equippedTags=[]; return CB.hp<500; })()'));
   ok('summonOpenStrike 开场幻灵（wraith 翻倍）', G('(function(){ S.equippedTags=["spirit","wraith"]; S.stats.str=20; CB={id:"ghost",hp:500,max:500}; var d=summonOpenStrike(); S.equippedTags=[]; return d>=30 && CB.hp===500-d; })()'));
@@ -1367,7 +1369,7 @@ step('44. 事件委托data-action点击', () => {
 });
 step('44. 存档键显式登记', () => {
   ok('STATE_KEYS 无缺失', G('assertStateKeys().missing.length===0'));
-  ok('清单键数=34', G('assertStateKeys().total===34'));
+  ok('清单键数=37', G('assertStateKeys().total===37'));
   ok('saveSave 键集合=清单', G('(function(){ saveSave(); const k=Object.keys(JSON.parse(localStorage.getItem(STORE_KEY))).sort().join(","); const e=STATE_KEYS.cross.concat(STATE_KEYS.arena).sort().join(","); return k===e; })()'));
   ok('loadSave 回读兼容', G('(function(){ const before=S.run; saveSave(); loadSave(); return S.run===before && assertStateKeys().missing.length===0; })()'));
 });
@@ -1638,6 +1640,87 @@ step('49. 每局状态正确重置', () => {
     st ? st.hp + '/' + st.maxHp + ' gold=' + st.gold : 'n/a');
   ok('跨周目数据仍保留（回声碎片）', !!(st && st.echoes >= (G('window.__echoBefore') || 0) + 3),
     st ? String(st.echoes) + ' vs 基线 ' + String(G('window.__echoBefore')) : 'n/a');
+});
+
+console.log('== 50. 缺陷修复回归（永久奖励入档 / 旧档兜底 / 跨轮回单例 / 剧情文本幂等） ==');
+step('50. 轮回目标永久奖励入档', () => {
+  // _permFateBonus / _permXp / _questDone 不在 STATE_KEYS 白名单时会被 saveSave 过滤掉，
+  // 刷新后永久奖励丢失、目标可重复领取。回归：写值→存档→清内存→读档，三值仍在且结构正确。
+  const r = G(`(function(){
+    boot(); newRun(); applyClass('sword');
+    S._permFateBonus = 2; S._permXp = 0.3; S._questDone = ['q_street','q_world'];
+    saveSave();
+    S._permFateBonus = -1; S._permXp = 0; S._questDone = [];
+    loadSave();
+    return JSON.stringify({ fate:S._permFateBonus, xp:S._permXp,
+      isArr:Array.isArray(S._questDone), done:(S._questDone||[]).length,
+      first:(S._questDone||[])[0], keysOk:assertStateKeys().missing.length===0 });
+  })()`);
+  const p = (() => { try { return JSON.parse(r); } catch (e) { return {}; } })();
+  ok('永久命运点奖励读档后仍在', p.fate === 2, String(p.fate));
+  ok('永久经验加成读档后仍在', Math.abs((p.xp || 0) - 0.3) < 1e-9, String(p.xp));
+  ok('轮回目标完成记录读档后结构正确', p.isArr === true && p.done === 2 && p.first === 'q_street', JSON.stringify(p));
+  ok('三个新存档键已登记且 S 上存在', p.keysOk === true);
+  // 无值时写档应落默认值（数字 0 / 空数组），读回类型不变
+  const d = G(`(function(){
+    S._permFateBonus = undefined; S._permXp = undefined; S._questDone = undefined;
+    saveSave();
+    S._permFateBonus = 99; S._permXp = 9; S._questDone = ['x'];
+    loadSave();
+    return JSON.stringify({ fate:S._permFateBonus, xp:S._permXp, isArr:Array.isArray(S._questDone), len:(S._questDone||[]).length });
+  })()`);
+  const pd = (() => { try { return JSON.parse(d); } catch (e) { return {}; } })();
+  ok('缺值时按默认 0 / 0 / 空数组入档', pd.fate === 0 && pd.xp === 0 && pd.isArr === true && pd.len === 0, JSON.stringify(pd));
+});
+step('50. 旧版 / 不完整存档槽兜底', () => {
+  // 旧槽位快照缺 _locDone / flag 时，loadSlot 必须用默认状态补齐，resumeFromSave / renderMap 不得抛错。
+  const r = G(`(function(){
+    boot(); newRun(); applyClass('sword');
+    S.nodeId = 'map'; S._locDone = { street: { loot_street:true } }; S.flag = { gate_defeated:true };
+    saveSlot('slot3');
+    var info = slotInfo('slot3');
+    if(!info || !info.data) return 'NO_SLOT';
+    delete info.data._locDone; delete info.data.flag;   // 模拟旧版 / 不完整快照
+    storageSet(SAVE_PREFIX + 'slot3', JSON.stringify(info));
+    var loaded = loadSlot('slot3');
+    var renderErr = null;
+    try { S.nodeId = 'map'; renderMap(); } catch (e) { renderErr = 'renderMap: ' + e.message; }
+    var resumed = false;
+    try { resumed = resumeFromSave('slot3'); } catch (e) { renderErr = 'resumeFromSave: ' + e.message; }
+    return JSON.stringify({ loaded:loaded, resumed:resumed, renderErr:renderErr,
+      locDone: !!(S._locDone && typeof S._locDone === 'object'),
+      flag: !!(S.flag && typeof S.flag === 'object'),
+      nodeId:S.nodeId });
+  })()`);
+  const p = (() => { try { return JSON.parse(r); } catch (e) { return {}; } })();
+  ok('缺字段的旧槽位可正常读档', p.loaded === true, String(r).slice(0, 100));
+  ok('loadSlot 用默认值补齐缺失字段', p.locDone === true && p.flag === true, JSON.stringify(p));
+  ok('缺 _locDone 时 renderMap / resumeFromSave 不抛错', p.renderErr === null && p.resumed === true && (p.nodeId === 'map' || p.nodeId === 'hub'), JSON.stringify(p));
+  G('deleteSlot("slot3");');
+});
+step('50. 跨轮回单例不残留', () => {
+  // 上一局的 CB / OP / 待跳骰面 / 当前节点必须在新一局开头清空：
+  // 残留 OP 会让普通战斗死亡误判「圣巢深渊·魂」，残留骰面会串进下一次判定。
+  G('boot(); newRun(); applyClass("sword"); S.stats.agi=999; S.party=[]; startCombat("ghost","c1_ghost_kill","death"); OP={world:{id:"hollow"}}; S._pendingDice="<span>old</span>"; S._curNode="c1_intro";');
+  ok('前置：CB/OP/骰面/节点均非空', G('!!CB && !!OP && !!S._pendingDice && !!S._curNode'));
+  const r = G(`(function(){ newRun(); return JSON.stringify({ cb:CB===null, op:OP===null, dice:S._pendingDice===null, cur:S._curNode===null }); })()`);
+  const p = (() => { try { return JSON.parse(r); } catch (e) { return {}; } })();
+  ok('newRun 清空 CB/OP/_pendingDice/_curNode', p.cb === true && p.op === true && p.dice === true && p.cur === true, JSON.stringify(p));
+  // 清场后普通战斗死亡不得再按残留的圣巢探索结算「魂」
+  const r2 = G(`(function(){ S.gold=100; var before=(S._hollowSoul||0); renderDeath(); return JSON.stringify({ soul:(S._hollowSoul||0)-before }); })()`);
+  const p2 = (() => { try { return JSON.parse(r2); } catch (e) { return {}; } })();
+  ok('普通战斗死亡不再误发「魂」', p2.soul === 0, String(p2.soul));
+});
+step('50. 剧情节点文本幂等', () => {
+  // NODE_ARRIVAL 用 `_n.text += ...` 累积：同一节点连续到访文本会 126→170→214 越滚越长。改为基于 _baseText 重算。
+  G('boot(); newRun();');
+  const a = G('(function(){ S.nodeId="combat"; gotoNode("c1_ghost_peace"); return NODES["c1_ghost_peace"].text; })()');
+  const b = G('(function(){ S.nodeId="combat"; gotoNode("c1_ghost_peace"); return NODES["c1_ghost_peace"].text; })()');
+  ok('同一节点连续到访文本不累积', typeof a === 'string' && a.length > 0 && a === b, (a || '').length + ' -> ' + (b || '').length);
+  ok('幂等文本附带一次（且仅一次）剧情附注', typeof a === 'string' && (a.match(/\{mono\}/g) || []).length === 1);
+  const c = G('(function(){ S.nodeId="combat"; gotoNode("c1_ghost_give"); var l1=NODES["c1_ghost_give"].text.length; S.nodeId="combat"; gotoNode("c1_ghost_give"); return JSON.stringify({l1:l1, l2:NODES["c1_ghost_give"].text.length}); })()');
+  const pc = (() => { try { return JSON.parse(c); } catch (e) { return {}; } })();
+  ok('第二个剧情节点同样不累积', pc.l1 > 0 && pc.l1 === pc.l2, JSON.stringify(pc));
 });
 
 console.log('\n== 汇总 ==');

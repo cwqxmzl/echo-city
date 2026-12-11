@@ -495,6 +495,9 @@ function renderChar(){
   $('char-close').onclick=()=>{ closeChar(); };
 }
 function closeChar(){
+  // 战斗胜利 900ms 过渡期内打开了角色/图鉴等面板：关闭时补跳待达的胜利剧情节点，
+  // 否则 winNode 会被这层浮层永久跳过（主线剧情中断）。跳转前清空 pending，保证只跳一次。
+  if(S._pendingWinNode){ const wn=S._pendingWinNode; S._pendingWinNode=null; gotoNode(wn); return; }
   const back = S._returnNode||'map';
   if(back==='combat' && CB) renderCombat();
   else if(back==='operation' && OP) renderOperation();

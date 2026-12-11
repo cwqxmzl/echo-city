@@ -7991,9 +7991,12 @@ const S = {
   favor:{}, trust:{},
   roster:[], party:[],
   shards:0, _locDone:{}, permaStat:{}, _milestones:[], _guides:[],
-  stats:{str:0,agi:0,int:0,cha:0,con:0,per:0}, voice:null, _lastCheck:null, _rerollPending:false, _pendingDice:null, _pendingTransit:null, _rerollCount:0, _critStreak:0, _badStreak:0, _seenNodes:[], _curNode:null, _mood:0, _legacyMood:0, _acts:{comfort:0,smite:0,loot:0}, _memoryVisions:0, _phase:0, _weather:'calm', _codex:{}, _codexLineDone:{},
+  stats:{str:0,agi:0,int:0,cha:0,con:0,per:0}, voice:null, _lastCheck:null, _rerollPending:false, _pendingDice:null, _pendingTransit:null, _rerollCount:0, _critStreak:0, _badStreak:0, _seenNodes:[], _curNode:null, _pendingWinNode:null, _mood:0, _legacyMood:0, _acts:{comfort:0,smite:0,loot:0}, _memoryVisions:0, _phase:0, _weather:'calm', _codex:{}, _codexLineDone:{},
+  _permFateBonus:0, _permXp:0, _questDone:[],
   flag:{}, nodeId:null, customClasses:[], customSkills:{}, worldsCleared:[], tagBag:[], equippedTags:[], worldStory:{}, storyDone:[], wsVars:{}, aiCleared:[], aiApi:null, surv:null, survBest:{}, survCleared:[]
 };
+/* 读档兜底：记录初始状态快照；loadSlot 用它补齐旧版 / 不完整存档快照缺失的字段（如 _locDone）。 */
+const S_DEFAULTS = JSON.parse(JSON.stringify(S));
 function freshSaveDefault(key){
   const value = _SAVE_DEFAULTS[key];
   if(Array.isArray(value)) return [];
@@ -8018,10 +8021,10 @@ function loadSave(){
    新增需入档的状态字段：必须在 STATE_KEYS 按分组登记，saveSave/loadSave 由清单驱动；
    冒烟断言 assertStateKeys() 校验清单键均在 S 上存在，缺失即报。 */
 const STATE_KEYS = {
-  cross: ['run','echoes','totalRuns','bestProgress','finishedEndings','permaStat','_milestones','_guides','achievements','voice','favor','trust','_wins','_fumbTotal','_permSum','_runCrits','_codex','_codexLineDone','_deaths','_rerolls','_clsClears','title','_seenNodes','customClasses','customSkills'],
+  cross: ['run','echoes','totalRuns','bestProgress','finishedEndings','permaStat','_milestones','_guides','achievements','voice','favor','trust','_wins','_fumbTotal','_permSum','_runCrits','_codex','_codexLineDone','_deaths','_rerolls','_clsClears','title','_seenNodes','customClasses','customSkills','_permFateBonus','_permXp','_questDone'],
   arena: ['tagBag','equippedTags','worldStory','storyDone','wsVars','aiCleared','survBest','survCleared','quality']
 };
-const _SAVE_DEFAULTS = { run:1, echoes:0, totalRuns:0, bestProgress:0, finishedEndings:[], permaStat:{}, _milestones:[], _guides:[], achievements:[], voice:null, favor:{}, trust:{}, _wins:0, _fumbTotal:0, _permSum:0, _runCrits:0, _codex:{}, _codexLineDone:{}, _deaths:0, _rerolls:0, _clsClears:{}, title:'', _seenNodes:[], customClasses:[], customSkills:{}, tagBag:[], equippedTags:[], worldStory:{}, storyDone:[], wsVars:{}, aiCleared:[], survBest:{}, survCleared:[], quality:'full' };
+const _SAVE_DEFAULTS = { run:1, echoes:0, totalRuns:0, bestProgress:0, finishedEndings:[], permaStat:{}, _milestones:[], _guides:[], achievements:[], voice:null, favor:{}, trust:{}, _wins:0, _fumbTotal:0, _permSum:0, _runCrits:0, _codex:{}, _codexLineDone:{}, _deaths:0, _rerolls:0, _clsClears:{}, title:'', _seenNodes:[], customClasses:[], customSkills:{}, _permFateBonus:0, _permXp:0, _questDone:[], tagBag:[], equippedTags:[], worldStory:{}, storyDone:[], wsVars:{}, aiCleared:[], survBest:{}, survCleared:[], quality:'full' };
 function assertStateKeys(){
   const _all = STATE_KEYS.cross.concat(STATE_KEYS.arena);
   return { total: _all.length, missing: _all.filter(k => !(k in S)) };
@@ -8134,7 +8137,10 @@ function loadSlot(slot){
       return false;
     }
     for(const k in S) delete S[k];
-    Object.assign(S, d);
+    // 旧版 / 不完整存档快照可能缺字段（例如 _locDone）：先铺默认初始状态再覆盖存档值，
+    // 避免 Object.assign 后 S 上缺键，在 renderMap / renderLocation 等处以 undefined 解引用崩溃。
+    Object.assign(S, JSON.parse(JSON.stringify(S_DEFAULTS)), d);
+    if(!S._locDone || typeof S._locDone!=='object' || Array.isArray(S._locDone)) S._locDone={};
     return true;
   }catch(e){ return false; }
 }
@@ -8355,6 +8361,10 @@ function talentByGrade(g){
 
 /* ---------- 每局初始化 ---------- */
 function newRun(){
+  // 跨轮回单例统一清场：上一局的战斗/搜打撤/待跳剧情/骰面/当前节点不得残留到下一局
+  //（残留 OP 会让普通战斗死亡误判「圣巢深渊·魂」，残留骰面会串进下一次判定）
+  CB=null; OP=null;
+  S._pendingDice=null; S._curNode=null; S._pendingWinNode=null;
   S._mood = moodClamp(Math.round((S._legacyMood||0)*0.5)); S._acts = {comfort:0,smite:0,loot:0};
   S._phase = rand(4); S._weather = ['calm','calm','fog','rain'][rand(4)];
   S.stats = newStats();
@@ -9216,12 +9226,12 @@ function showDeathSettlement(){
 }
 const NODE_ARRIVAL = {
   'c2_gate_win': ()=>{ S.flag.gate_defeated=true; },
-  'c1_ghost_peace': ()=>{ S.flag.old_key=true; npcTouch('linwan',10,5); const _n=NODES['c1_ghost_peace']; if(_n) _n.text+='\n\n{mono}你心里对她少了几分戒备。原来她，也只是个等不到人的可怜人。{/mono}'; codexAdd('lw_key'); },
-  'c1_ghost_give': ()=>{ S.flag.old_key=true; npcTouch('linwan',20,10); const _n=NODES['c1_ghost_give']; if(_n) _n.text+='\n\n{mono}你想帮一个人，哪怕她只是一串记忆。{/mono}'; codexAdd('lw_key'); codexAdd('lw_give'); },
+  'c1_ghost_peace': ()=>{ S.flag.old_key=true; npcTouch('linwan',10,5); const _n=NODES['c1_ghost_peace']; if(_n){ if(_n._baseText===undefined) _n._baseText=_n.text; _n.text=_n._baseText+'\n\n{mono}你心里对她少了几分戒备。原来她，也只是个等不到人的可怜人。{/mono}'; } codexAdd('lw_key'); },
+  'c1_ghost_give': ()=>{ S.flag.old_key=true; npcTouch('linwan',20,10); const _n=NODES['c1_ghost_give']; if(_n){ if(_n._baseText===undefined) _n._baseText=_n.text; _n.text=_n._baseText+'\n\n{mono}你想帮一个人，哪怕她只是一串记忆。{/mono}'; } codexAdd('lw_key'); codexAdd('lw_give'); },
   'c1_e1a': ()=>patchCorner(),
   'c1_ghost_peace_crit': ()=>{ S.flag.old_key=true; npcTouch('linwan',15,8); codexAdd('lw_key'); codexAdd('lw_name'); },
   'c1_ghost_give_crit': ()=>{ S.flag.old_key=true; npcTouch('linwan',25,12); codexAdd('lw_key'); codexAdd('lw_give'); },
-  'c1_ghost_aggro': ()=>{ npcTouch('linwan',2,3); const _n=NODES['c1_ghost_aggro']; if(_n) _n.text+='\n\n{mono}这次没把握好。下次，也许该换个方式。{/mono}'; codexAdd('lw_wait'); },
+  'c1_ghost_aggro': ()=>{ npcTouch('linwan',2,3); const _n=NODES['c1_ghost_aggro']; if(_n){ if(_n._baseText===undefined) _n._baseText=_n.text; _n.text=_n._baseText+'\n\n{mono}这次没把握好。下次，也许该换个方式。{/mono}'; } codexAdd('lw_wait'); },
   'c1_ghost_aggro_fumb': ()=>{ npcTouch('linwan',-8,4); codexAdd('lw_fear'); },
   'c1_ghost_kill': ()=>npcTouch('linwan',-15,5),
   'c1_merchant_crystal': ()=>{ S.flag.mystery_key=true; codexAdd('mc_secret'); },
@@ -9572,6 +9582,7 @@ function reviveOneAlly(){
 }
 
 function startCombat(enemyId, winNode, loseNode, opts){
+  S._pendingWinNode = null;   // 新战斗开始：上一场胜利的待跳剧情节点作废，避免迟到回调串台
   const e = ENEMIES[enemyId];
   CB = {id:enemyId, hp:e.hp, max:e.hp, atk:e.atk, dc:e.dc, spd:e.spd,
         winNode, loseNode, turn:0, guard:false, guardUsed:false, fatalGuard:true,
@@ -10022,7 +10033,37 @@ function combatVictory(){
   const winNode = CB.winNode;
   CB=null;
   // 这 900ms 内玩家可能已重新开始/回到标题：离开战斗态后不应再强行跳回旧剧情节点的胜利出口。
-  setTimeout(()=>{ if(S.nodeId!=='combat') return; gotoNode(winNode); }, 900);
+  // 但玩家也可能在过渡期点开「角色」等面板（renderChar 会把 S.nodeId 改成 'char'），
+  // 此时不能把 winNode 直接丢掉——记为待跳节点，面板关闭时由 closeChar() 补跳，
+  // 玩家真正离开战斗流程（回枢纽/重开/换战斗）时再作废，保证 winNode 必达且只跳一次。
+  S._pendingWinNode = winNode || null;
+  setTimeout(()=>{ flushPendingWinNode(); }, 900);
+}
+/* 战斗胜利 900ms 过渡期内的待跳剧情节点：
+   - 仍在战斗界面 → 正常跳转并清空；
+   - 面板浮层（角色/图鉴/词条工作台/存档/图鉴等，会改写 S.nodeId）→ 保留，等面板关闭；
+   - 已经离开战斗流程（枢纽/标题/死亡/新战斗等）→ 作废，不把玩家强行拽回旧剧情。 */
+const WIN_PANEL_NODE_IDS = ['char','ach','tagws','save','codex','customclass','skillforge','booster'];
+let _winNodeRetries = 0;
+let _winNodeRetryTimer = null;
+function flushPendingWinNode(){
+  const wn = S._pendingWinNode;
+  if(_winNodeRetryTimer){ clearTimeout(_winNodeRetryTimer); _winNodeRetryTimer=null; }
+  if(!wn){ _winNodeRetries=0; return false; }
+  if(S.nodeId==='combat'){ S._pendingWinNode=null; _winNodeRetries=0; gotoNode(wn); return true; }
+  if(WIN_PANEL_NODE_IDS.indexOf(S.nodeId)>=0){
+    // 面板仍开着：玩家关面板后可能回到战斗界面，隔一会儿再试（最多约 12 秒），
+    // 这样「胜利后 0.9s 内点开任意面板」都能在关闭面板后补上胜利剧情节点，而不是只有角色面板。
+    if(_winNodeRetries < 40){
+      _winNodeRetries++;
+      _winNodeRetryTimer = setTimeout(flushPendingWinNode, 300);
+    } else {
+      S._pendingWinNode=null; _winNodeRetries=0;
+    }
+    return false;
+  }
+  S._pendingWinNode=null; _winNodeRetries=0;
+  return false;
 }
 function victoryRewards(withLoot){
   S._wins=(S._wins||0)+1; checkAchievements();
@@ -11455,7 +11496,7 @@ function opWithdrawFail(forced){
 /* ---------- 箱庭地图 / 区域探索 ---------- */
 function spotDone(l, s){
   if(!s.once || !s.key) return false;
-  return !!(S._locDone[l.id] && S._locDone[l.id].includes(s.key));
+  return !!(S._locDone && S._locDone[l.id] && S._locDone[l.id].includes(s.key));
 }
 /* ===== 第三十三轮：高周目专属事件池（事件池分层：普通/稀有/专属，高周目解锁新事件） ===== */
 const MEMORY_EVENTS = [
@@ -11547,6 +11588,7 @@ function spotLocked(l, s){
 }
 /* ---------- 万界冒险枢纽（主界面：回响之城主线 + 万界冒险 + 模拟器） ---------- */
 function renderHub(){
+  S._pendingWinNode = null;   // 回枢纽＝离开战斗流程：迟到/被面板暂存的胜利跳转作废
   S._returnNode = S.nodeId && S.nodeId!=='hub' ? S.nodeId : null;
   S.nodeId='hub';
   autoSave();
@@ -11611,7 +11653,7 @@ function renderMap(){
       <div class="lc-icon">${l.icon}</div>
       <div class="lc-name">${esc(l.name)}</div>
       <div class="lc-desc">${esc(l.desc)}</div>
-      ${un? `<div class="lc-spots">探索点 ×${l.spots.filter(s=>!spotLocked(l,s)).length} ｜ ${S._locDone[l.id]? Object.keys(S._locDone[l.id]).length:0} 已探索</div>` : `<div class="lc-lock">🔒 ${esc(l.lockTxt)}</div>`}
+      ${un? `<div class="lc-spots">探索点 ×${l.spots.filter(s=>!spotLocked(l,s)).length} ｜ ${(S._locDone && S._locDone[l.id])? Object.keys(S._locDone[l.id]).length:0} 已探索</div>` : `<div class="lc-lock">🔒 ${esc(l.lockTxt)}</div>`}
     </div>`;
   });
   html += `</div>
@@ -12249,6 +12291,9 @@ function renderChar(){
   $('char-close').onclick=()=>{ closeChar(); };
 }
 function closeChar(){
+  // 战斗胜利 900ms 过渡期内打开了角色/图鉴等面板：关闭时补跳待达的胜利剧情节点，
+  // 否则 winNode 会被这层浮层永久跳过（主线剧情中断）。跳转前清空 pending，保证只跳一次。
+  if(S._pendingWinNode){ const wn=S._pendingWinNode; S._pendingWinNode=null; gotoNode(wn); return; }
   const back = S._returnNode||'map';
   if(back==='combat' && CB) renderCombat();
   else if(back==='operation' && OP) renderOperation();

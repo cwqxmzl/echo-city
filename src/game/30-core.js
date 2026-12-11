@@ -80,9 +80,12 @@ const S = {
   favor:{}, trust:{},
   roster:[], party:[],
   shards:0, _locDone:{}, permaStat:{}, _milestones:[], _guides:[],
-  stats:{str:0,agi:0,int:0,cha:0,con:0,per:0}, voice:null, _lastCheck:null, _rerollPending:false, _pendingDice:null, _pendingTransit:null, _rerollCount:0, _critStreak:0, _badStreak:0, _seenNodes:[], _curNode:null, _mood:0, _legacyMood:0, _acts:{comfort:0,smite:0,loot:0}, _memoryVisions:0, _phase:0, _weather:'calm', _codex:{}, _codexLineDone:{},
+  stats:{str:0,agi:0,int:0,cha:0,con:0,per:0}, voice:null, _lastCheck:null, _rerollPending:false, _pendingDice:null, _pendingTransit:null, _rerollCount:0, _critStreak:0, _badStreak:0, _seenNodes:[], _curNode:null, _pendingWinNode:null, _mood:0, _legacyMood:0, _acts:{comfort:0,smite:0,loot:0}, _memoryVisions:0, _phase:0, _weather:'calm', _codex:{}, _codexLineDone:{},
+  _permFateBonus:0, _permXp:0, _questDone:[],
   flag:{}, nodeId:null, customClasses:[], customSkills:{}, worldsCleared:[], tagBag:[], equippedTags:[], worldStory:{}, storyDone:[], wsVars:{}, aiCleared:[], aiApi:null, surv:null, survBest:{}, survCleared:[]
 };
+/* 读档兜底：记录初始状态快照；loadSlot 用它补齐旧版 / 不完整存档快照缺失的字段（如 _locDone）。 */
+const S_DEFAULTS = JSON.parse(JSON.stringify(S));
 function freshSaveDefault(key){
   const value = _SAVE_DEFAULTS[key];
   if(Array.isArray(value)) return [];
@@ -107,10 +110,10 @@ function loadSave(){
    新增需入档的状态字段：必须在 STATE_KEYS 按分组登记，saveSave/loadSave 由清单驱动；
    冒烟断言 assertStateKeys() 校验清单键均在 S 上存在，缺失即报。 */
 const STATE_KEYS = {
-  cross: ['run','echoes','totalRuns','bestProgress','finishedEndings','permaStat','_milestones','_guides','achievements','voice','favor','trust','_wins','_fumbTotal','_permSum','_runCrits','_codex','_codexLineDone','_deaths','_rerolls','_clsClears','title','_seenNodes','customClasses','customSkills'],
+  cross: ['run','echoes','totalRuns','bestProgress','finishedEndings','permaStat','_milestones','_guides','achievements','voice','favor','trust','_wins','_fumbTotal','_permSum','_runCrits','_codex','_codexLineDone','_deaths','_rerolls','_clsClears','title','_seenNodes','customClasses','customSkills','_permFateBonus','_permXp','_questDone'],
   arena: ['tagBag','equippedTags','worldStory','storyDone','wsVars','aiCleared','survBest','survCleared','quality']
 };
-const _SAVE_DEFAULTS = { run:1, echoes:0, totalRuns:0, bestProgress:0, finishedEndings:[], permaStat:{}, _milestones:[], _guides:[], achievements:[], voice:null, favor:{}, trust:{}, _wins:0, _fumbTotal:0, _permSum:0, _runCrits:0, _codex:{}, _codexLineDone:{}, _deaths:0, _rerolls:0, _clsClears:{}, title:'', _seenNodes:[], customClasses:[], customSkills:{}, tagBag:[], equippedTags:[], worldStory:{}, storyDone:[], wsVars:{}, aiCleared:[], survBest:{}, survCleared:[], quality:'full' };
+const _SAVE_DEFAULTS = { run:1, echoes:0, totalRuns:0, bestProgress:0, finishedEndings:[], permaStat:{}, _milestones:[], _guides:[], achievements:[], voice:null, favor:{}, trust:{}, _wins:0, _fumbTotal:0, _permSum:0, _runCrits:0, _codex:{}, _codexLineDone:{}, _deaths:0, _rerolls:0, _clsClears:{}, title:'', _seenNodes:[], customClasses:[], customSkills:{}, _permFateBonus:0, _permXp:0, _questDone:[], tagBag:[], equippedTags:[], worldStory:{}, storyDone:[], wsVars:{}, aiCleared:[], survBest:{}, survCleared:[], quality:'full' };
 function assertStateKeys(){
   const _all = STATE_KEYS.cross.concat(STATE_KEYS.arena);
   return { total: _all.length, missing: _all.filter(k => !(k in S)) };
@@ -223,7 +226,10 @@ function loadSlot(slot){
       return false;
     }
     for(const k in S) delete S[k];
-    Object.assign(S, d);
+    // 旧版 / 不完整存档快照可能缺字段（例如 _locDone）：先铺默认初始状态再覆盖存档值，
+    // 避免 Object.assign 后 S 上缺键，在 renderMap / renderLocation 等处以 undefined 解引用崩溃。
+    Object.assign(S, JSON.parse(JSON.stringify(S_DEFAULTS)), d);
+    if(!S._locDone || typeof S._locDone!=='object' || Array.isArray(S._locDone)) S._locDone={};
     return true;
   }catch(e){ return false; }
 }

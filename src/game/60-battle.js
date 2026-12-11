@@ -127,6 +127,7 @@ function reviveOneAlly(){
 }
 
 function startCombat(enemyId, winNode, loseNode, opts){
+  S._pendingWinNode = null;   // 新战斗开始：上一场胜利的待跳剧情节点作废，避免迟到回调串台
   const e = ENEMIES[enemyId];
   CB = {id:enemyId, hp:e.hp, max:e.hp, atk:e.atk, dc:e.dc, spd:e.spd,
         winNode, loseNode, turn:0, guard:false, guardUsed:false, fatalGuard:true,
@@ -577,7 +578,37 @@ function combatVictory(){
   const winNode = CB.winNode;
   CB=null;
   // 这 900ms 内玩家可能已重新开始/回到标题：离开战斗态后不应再强行跳回旧剧情节点的胜利出口。
-  setTimeout(()=>{ if(S.nodeId!=='combat') return; gotoNode(winNode); }, 900);
+  // 但玩家也可能在过渡期点开「角色」等面板（renderChar 会把 S.nodeId 改成 'char'），
+  // 此时不能把 winNode 直接丢掉——记为待跳节点，面板关闭时由 closeChar() 补跳，
+  // 玩家真正离开战斗流程（回枢纽/重开/换战斗）时再作废，保证 winNode 必达且只跳一次。
+  S._pendingWinNode = winNode || null;
+  setTimeout(()=>{ flushPendingWinNode(); }, 900);
+}
+/* 战斗胜利 900ms 过渡期内的待跳剧情节点：
+   - 仍在战斗界面 → 正常跳转并清空；
+   - 面板浮层（角色/图鉴/词条工作台/存档/图鉴等，会改写 S.nodeId）→ 保留，等面板关闭；
+   - 已经离开战斗流程（枢纽/标题/死亡/新战斗等）→ 作废，不把玩家强行拽回旧剧情。 */
+const WIN_PANEL_NODE_IDS = ['char','ach','tagws','save','codex','customclass','skillforge','booster'];
+let _winNodeRetries = 0;
+let _winNodeRetryTimer = null;
+function flushPendingWinNode(){
+  const wn = S._pendingWinNode;
+  if(_winNodeRetryTimer){ clearTimeout(_winNodeRetryTimer); _winNodeRetryTimer=null; }
+  if(!wn){ _winNodeRetries=0; return false; }
+  if(S.nodeId==='combat'){ S._pendingWinNode=null; _winNodeRetries=0; gotoNode(wn); return true; }
+  if(WIN_PANEL_NODE_IDS.indexOf(S.nodeId)>=0){
+    // 面板仍开着：玩家关面板后可能回到战斗界面，隔一会儿再试（最多约 12 秒），
+    // 这样「胜利后 0.9s 内点开任意面板」都能在关闭面板后补上胜利剧情节点，而不是只有角色面板。
+    if(_winNodeRetries < 40){
+      _winNodeRetries++;
+      _winNodeRetryTimer = setTimeout(flushPendingWinNode, 300);
+    } else {
+      S._pendingWinNode=null; _winNodeRetries=0;
+    }
+    return false;
+  }
+  S._pendingWinNode=null; _winNodeRetries=0;
+  return false;
 }
 function victoryRewards(withLoot){
   S._wins=(S._wins||0)+1; checkAchievements();

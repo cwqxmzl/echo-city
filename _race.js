@@ -4,7 +4,7 @@
 // 「回调被安排后、真正触发前状态被清空/替换」这类竞态。本脚本保留真实定时器，
 // 专门验证「迟到的回调不应解引用已清空的单例，也不应把副作用写进已被替换的状态」。
 //
-// 已覆盖（9 个场景）：
+// 已覆盖（10 个场景）：
 //   1) 搜打撤遭遇战胜利 → 900ms 后回到探索界面；期间 OP 被清空不应报错
 //   2) 主动撤离 → 700ms 后结算；期间 OP 被清空不应报错
 //   3) 强制撤离 → 700ms 后结算；期间 OP 被清空不应报错
@@ -13,8 +13,9 @@
 //   5) 敌人先手 → 700ms 敌方回合被安排后战斗被新战斗替换：迟到的敌方回合不得跑进新战斗
 //   6) 搜打撤胜利 → 900ms 回探索被安排后 OP 被下一次探索替换：旧回调不得串台改新探索
 //   7) 非 op 战斗胜利 → 900ms 剧情跳转被安排后状态被重置：不得把玩家拽回旧剧情节点
-//   8) 天赋选择 → 500ms 跳职业选择的定时器窗口内连点两张天赋卡：只应应用最后一次
-//   9) 职业选择 → 450ms 跳枢纽的定时器窗口内连点两张职业卡：只应入世一次
+//   8) 非 op 战斗胜利 → 900ms 过渡期内打开角色面板：关闭面板后必须到达胜利节点，且只跳一次
+//   9) 天赋选择 → 500ms 跳职业选择的定时器窗口内连点两张天赋卡：只应应用最后一次
+//  10) 职业选择 → 450ms 跳枢纽的定时器窗口内连点两张职业卡：只应入世一次
 //
 // 定时器站点逐条评估（全仓 22 处 setTimeout/setInterval，2026-12 扫描）：
 //   - 72-ai-mode.js / 73-survival.js：全文**没有任何** setTimeout/setInterval
@@ -151,7 +152,31 @@ async function scenario(name, setup, waitMs, verify) {
     return true;
   });
 
-  console.log('\n== 6. 天赋 / 职业选择的视图跳转定时器 ==');
+  console.log('\n== 6. 战斗胜利后的剧情跳转（角色面板打断） ==');
+  await scenario('胜利 900ms 过渡期打开角色面板，关闭后仍到达胜利节点且只跳一次', (ev) => {
+    // 用带 NODE_ARRIVAL 的胜利节点：既能断言最终 nodeId，也能统计跳转次数（只跳一次）。
+    // 旧实现 900ms 时发现 nodeId 已变成 'char' 就直接 return，winNode 被永久丢弃（主线中断）。
+    return ev(`(function(){
+      S.stats.agi=999; S.party=[]; OP=null;
+      window.__winJumps = 0;
+      var _orig = NODE_ARRIVAL['c2_gate_win'];
+      NODE_ARRIVAL['c2_gate_win'] = function(){ window.__winJumps++; return _orig.apply(this, arguments); };
+      startCombat('ghost','c2_gate_win','death');
+      if(!CB) return false;
+      CB.hp = 0; combatVictory();   // CB=null，安排 900ms 后跳 c2_gate_win
+      renderChar();                 // 立刻打开角色面板：S.nodeId 被改成 'char'
+      return S.nodeId==='char';
+    })()`);
+  }, 1400, (ev) => {
+    if (ev('S.nodeId') !== 'char') return '过渡期内角色面板被意外切走：' + ev('S.nodeId');
+    if (ev('S._pendingWinNode') !== 'c2_gate_win') return '900ms 过渡期内待跳胜利节点被丢弃（winNode 永久丢失）';
+    ev('closeChar();');
+    if (ev('S.nodeId') !== 'c2_gate_win') return '关闭角色面板后未到达胜利节点：' + ev('S.nodeId');
+    if (ev('window.__winJumps') !== 1) return '胜利节点跳转次数为 ' + ev('window.__winJumps') + '（应为 1，且只跳一次）';
+    return true;
+  });
+
+  console.log('\n== 7. 天赋 / 职业选择的视图跳转定时器 ==');
   await scenario('天赋选择连点两张卡，只应用最后一次选择', (ev, w, d) => {
     ev('renderTalentSelect();');
     const cards = d.querySelectorAll('#talent-cards .tcard');

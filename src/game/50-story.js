@@ -318,12 +318,12 @@ function showDeathSettlement(){
 }
 const NODE_ARRIVAL = {
   'c2_gate_win': ()=>{ S.flag.gate_defeated=true; },
-  'c1_ghost_peace': ()=>{ S.flag.old_key=true; npcTouch('linwan',10,5); const _n=NODES['c1_ghost_peace']; if(_n) _n.text+='\n\n{mono}你心里对她少了几分戒备。原来她，也只是个等不到人的可怜人。{/mono}'; codexAdd('lw_key'); },
-  'c1_ghost_give': ()=>{ S.flag.old_key=true; npcTouch('linwan',20,10); const _n=NODES['c1_ghost_give']; if(_n) _n.text+='\n\n{mono}你想帮一个人，哪怕她只是一串记忆。{/mono}'; codexAdd('lw_key'); codexAdd('lw_give'); },
+  'c1_ghost_peace': ()=>{ S.flag.old_key=true; npcTouch('linwan',10,5); const _n=NODES['c1_ghost_peace']; if(_n){ if(_n._baseText===undefined) _n._baseText=_n.text; _n.text=_n._baseText+'\n\n{mono}你心里对她少了几分戒备。原来她，也只是个等不到人的可怜人。{/mono}'; } codexAdd('lw_key'); },
+  'c1_ghost_give': ()=>{ S.flag.old_key=true; npcTouch('linwan',20,10); const _n=NODES['c1_ghost_give']; if(_n){ if(_n._baseText===undefined) _n._baseText=_n.text; _n.text=_n._baseText+'\n\n{mono}你想帮一个人，哪怕她只是一串记忆。{/mono}'; } codexAdd('lw_key'); codexAdd('lw_give'); },
   'c1_e1a': ()=>patchCorner(),
   'c1_ghost_peace_crit': ()=>{ S.flag.old_key=true; npcTouch('linwan',15,8); codexAdd('lw_key'); codexAdd('lw_name'); },
   'c1_ghost_give_crit': ()=>{ S.flag.old_key=true; npcTouch('linwan',25,12); codexAdd('lw_key'); codexAdd('lw_give'); },
-  'c1_ghost_aggro': ()=>{ npcTouch('linwan',2,3); const _n=NODES['c1_ghost_aggro']; if(_n) _n.text+='\n\n{mono}这次没把握好。下次，也许该换个方式。{/mono}'; codexAdd('lw_wait'); },
+  'c1_ghost_aggro': ()=>{ npcTouch('linwan',2,3); const _n=NODES['c1_ghost_aggro']; if(_n){ if(_n._baseText===undefined) _n._baseText=_n.text; _n.text=_n._baseText+'\n\n{mono}这次没把握好。下次，也许该换个方式。{/mono}'; } codexAdd('lw_wait'); },
   'c1_ghost_aggro_fumb': ()=>{ npcTouch('linwan',-8,4); codexAdd('lw_fear'); },
   'c1_ghost_kill': ()=>npcTouch('linwan',-15,5),
   'c1_merchant_crystal': ()=>{ S.flag.mystery_key=true; codexAdd('mc_secret'); },

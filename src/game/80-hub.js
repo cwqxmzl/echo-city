@@ -1,7 +1,7 @@
 /* ---------- 箱庭地图 / 区域探索 ---------- */
 function spotDone(l, s){
   if(!s.once || !s.key) return false;
-  return !!(S._locDone[l.id] && S._locDone[l.id].includes(s.key));
+  return !!(S._locDone && S._locDone[l.id] && S._locDone[l.id].includes(s.key));
 }
 /* ===== 第三十三轮：高周目专属事件池（事件池分层：普通/稀有/专属，高周目解锁新事件） ===== */
 const MEMORY_EVENTS = [
@@ -93,6 +93,7 @@ function spotLocked(l, s){
 }
 /* ---------- 万界冒险枢纽（主界面：回响之城主线 + 万界冒险 + 模拟器） ---------- */
 function renderHub(){
+  S._pendingWinNode = null;   // 回枢纽＝离开战斗流程：迟到/被面板暂存的胜利跳转作废
   S._returnNode = S.nodeId && S.nodeId!=='hub' ? S.nodeId : null;
   S.nodeId='hub';
   autoSave();
@@ -157,7 +158,7 @@ function renderMap(){
       <div class="lc-icon">${l.icon}</div>
       <div class="lc-name">${esc(l.name)}</div>
       <div class="lc-desc">${esc(l.desc)}</div>
-      ${un? `<div class="lc-spots">探索点 ×${l.spots.filter(s=>!spotLocked(l,s)).length} ｜ ${S._locDone[l.id]? Object.keys(S._locDone[l.id]).length:0} 已探索</div>` : `<div class="lc-lock">🔒 ${esc(l.lockTxt)}</div>`}
+      ${un? `<div class="lc-spots">探索点 ×${l.spots.filter(s=>!spotLocked(l,s)).length} ｜ ${(S._locDone && S._locDone[l.id])? Object.keys(S._locDone[l.id]).length:0} 已探索</div>` : `<div class="lc-lock">🔒 ${esc(l.lockTxt)}</div>`}
     </div>`;
   });
   html += `</div>
