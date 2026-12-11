@@ -1377,9 +1377,12 @@ step('45. 可维护源码与单文件产物', () => {
 step('45. 源码按领域拆分且构建清单完整', () => {
   const buildSource = fs.readFileSync(path.join(__dirname, 'build.js'), 'utf8');
   ok('模块目录存在且非空', GAME_MODULES.length > 0);
-  ok('模块数=11', GAME_MODULES.length === 11, String(GAME_MODULES.length));
   // build.js 的拼接清单必须与目录内文件一一对应，避免新增模块却忘记接线
   const listed = [...buildSource.matchAll(/src\/game\/([\w.-]+\.js)/g)].map(m => m[1]).sort();
+  // 模块数量与清单条目数联动，避免每次拆分都要手改常量
+  ok('模块数 = build.js 清单条数', GAME_MODULES.length === listed.length,
+    GAME_MODULES.length + ' vs ' + listed.length);
+  ok('模块数 >= 15', GAME_MODULES.length >= 15, String(GAME_MODULES.length));
   ok('build.js 已登记全部模块', listed.join(',') === GAME_MODULES.join(','), 'listed=' + listed.join(','));
   ok('模块顺序符合命名编号', GAME_MODULES.join('') === GAME_MODULES.slice().sort().join(''));
   ok('旧单文件 src/game.js 已移除', !fs.existsSync(path.join(__dirname, 'src', 'game.js')));
