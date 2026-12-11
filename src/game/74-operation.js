@@ -238,6 +238,7 @@ function opExploreFight(){
 function opExploreTrap(){
   if(!OP) return;
   const w = OP.world;
+  const tagCalm = OP.tags.includes('词条·警觉');   // 「词条·警觉」同样压低陷阱损失（原实现漏定义，触发 r<50 分支即 ReferenceError）
   const r = rand(100);
   let line='';
   if(r < 18 && OP.collected.length){

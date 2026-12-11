@@ -136,6 +136,7 @@ function renderTitle(){
 }
 function renderTalentSelect(){
   S.nodeId='talent';
+  S._picked=null;   // 每次重进天赋选择都清空旧选择，避免上一次的迟到定时器把旧天赋塞进新一局
   newRun();
   const picks = pickTalents();
   S._talentPool = picks;
@@ -170,6 +171,8 @@ function renderTalentSelect(){
       S._picked=t;
       $('talent-note').textContent = `已选定「${t.name}」。准备入世。`;
       setTimeout(()=>{
+        // 500ms 跳转窗口内玩家可能连点了别的卡、或重进了天赋选择：只让最后一次选择生效。
+        if(S._picked!==t) return;
         applyTalent(t);
         S.hp = Math.min(S.maxHp, S.hp);
         updateHUD();

@@ -156,6 +156,7 @@ function applyClass(cid){
 }
 function renderClassSelect(){
   S.nodeId='class';
+  S._classPick=null;   // 每次重进职业选择都清空旧选择，避免上一次的迟到定时器重复入世/应用旧职业
   updateHUD();
   const v=$('view-class');
   v.innerHTML = `
@@ -183,7 +184,10 @@ function renderClassSelect(){
     card.onclick=()=>{
       box.querySelectorAll('.ccard').forEach(x=>x.style.borderColor='var(--line)');
       card.style.borderColor='var(--gold)';
+      S._classPick=c.id;
       setTimeout(()=>{
+        // 450ms 跳转窗口内玩家可能连点了别的职业卡、或状态已被重置：只入世一次，且只认最后一次选择。
+        if(S.nodeId!=='class' || S._classPick!==c.id) return;
         applyClass(c.id);
         updateHUD();
         renderHub();
@@ -208,7 +212,10 @@ function renderClassSelect(){
     card.onclick=()=>{
       box.querySelectorAll('.ccard').forEach(x=>x.style.borderColor='var(--line)');
       card.style.borderColor='var(--gold)';
+      S._classPick=c.id;
       setTimeout(()=>{
+        // 450ms 跳转窗口内玩家可能连点了别的职业卡、或状态已被重置：只入世一次，且只认最后一次选择。
+        if(S.nodeId!=='class' || S._classPick!==c.id) return;
         applyClass(c.id);
         updateHUD();
         renderHub();

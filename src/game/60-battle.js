@@ -153,7 +153,10 @@ function startCombat(enemyId, winNode, loseNode, opts){
     const need = 50 + Math.round((e.spd-10)*2.5);
     if(f < need){
       combatLog(`${e.name}身法更快，抢先进攻！`, 'en');
-      setTimeout(()=>{ if(CB) combatEnemyTurn(); }, 700);
+      // 700ms 后才跑敌方回合：期间 CB 可能被清空，也可能被另一场战斗替换；
+      // 只允许「安排这次回调的那场战斗」继续，否则迟到的敌方回合会打在新战斗里。
+      const _cb = CB;
+      setTimeout(()=>{ if(CB===_cb) combatEnemyTurn(); }, 700);
     }
   }
 }
@@ -550,14 +553,15 @@ function combatVictory(){
     updateHUD();
     CB=null;
     if(OP){
+      const _op = OP; // 记下本次探索：900ms 内它可能被清空，也可能被下一次探索替换
       const w = OP.world;
       // 遭遇战胜利额外掉落
       const t = drawTreasure(w);
       let bonusTxt = grantTreasure(t, w);
       OP.collected.push(t.n);
       setTimeout(()=>{
-        // 这 900ms 内 OP 可能已被「返回任务板」清空；迟到的回调不应解引用 null。
-        if(!OP) return;
+        // 迟到的回调只允许改动同一次探索：OP 被清空会解引用 null，被替换则会串台改新探索。
+        if(OP!==_op) return;
         OP.phase='explore';
         OP.log.push(`你击败了「${w.name}」的守卫，它掉落了战利品——${bonusTxt}`);
         OP.log.push('战斗结束。你仍在这片箱庭里——继续搜索，或者带着收获撤离。');
@@ -572,7 +576,8 @@ function combatVictory(){
   updateHUD();
   const winNode = CB.winNode;
   CB=null;
-  setTimeout(()=>gotoNode(winNode), 900);
+  // 这 900ms 内玩家可能已重新开始/回到标题：离开战斗态后不应再强行跳回旧剧情节点的胜利出口。
+  setTimeout(()=>{ if(S.nodeId!=='combat') return; gotoNode(winNode); }, 900);
 }
 function victoryRewards(withLoot){
   S._wins=(S._wins||0)+1; checkAchievements();
