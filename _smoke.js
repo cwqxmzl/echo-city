@@ -1723,6 +1723,82 @@ step('50. 剧情节点文本幂等', () => {
   ok('第二个剧情节点同样不累积', pc.l1 > 0 && pc.l1 === pc.l2, JSON.stringify(pc));
 });
 
+
+console.log('== 53. P2 收尾：属性注入 / AI 配置持久化 / 生存收获与体力 / 战斗日志上限 ==');
+step('53.1 esc 转义引号（属性上下文自注入面）', () => {
+  // 旧实现只转 & < >：存储值里的双引号可闭合 value="..." 并注入 onfocus 等事件属性
+  const out = G(`esc('" onfocus=alert(1) x="')`);
+  ok('esc 输出不含裸双引号', typeof out === 'string' && out.indexOf('"') < 0, String(out));
+  ok('esc 输出不含裸单引号', G(`esc("a'b").indexOf("'") < 0`));
+  ok('esc 保留 & < > 转义', G('esc("<&>") === "&lt;&amp;&gt;"'), String(G('esc("<&>")')));
+  // 属性上下文：插入 value="..." 后 DOM 的 value 仍为原文，且未产生注入属性
+  G(`(function(){
+    var box=document.createElement('div'); box.id='esc-attr-box';
+    box.innerHTML='<input id="esc-attr-in" value="'+esc('" onfocus=alert(1) x="')+'">';
+    document.body.appendChild(box);
+  })()`);
+  ok('属性 value 还原为原文', G(`document.getElementById('esc-attr-in').value === '" onfocus=alert(1) x="'`));
+  ok('未注入 onfocus 属性', G(`!document.getElementById('esc-attr-in').hasAttribute('onfocus')`));
+  // 文本上下文：引号转义后显示不得出现实体残留
+  ok('文本上下文引号正常显示', G(`(function(){
+    var q=String.fromCharCode(34), s='他说：'+q+'你好'+q+' 和 '+String.fromCharCode(39)+'再见'+String.fromCharCode(39)+' & <b>x</b>';
+    var d=document.createElement('div'); d.innerHTML=fillText(s); return d.textContent===s;
+  })()`));
+  G(`var _eb=document.getElementById('esc-attr-box'); if(_eb) _eb.remove();`);
+});
+step('53.2 AI 配置独立持久化（刷新不丢 · 不进存档快照）', () => {
+  G('boot(); newRun(); applyClass("sword"); S.aiApi={endpoint:"https://api.example.com/v1",key:"sk-echo-test-9",model:"gpt-4o-mini"}; saveAIApi();');
+  ok('配置写入独立存储键 echo_ai_api', G('(storageGet("echo_ai_api")||"").indexOf("sk-echo-test-9")>=0'));
+  G('S.aiApi=null; loadSave();');
+  ok('清内存后重新 load 保留 endpoint', G('S.aiApi && S.aiApi.endpoint==="https://api.example.com/v1"'), String(G('S.aiApi&&S.aiApi.endpoint')));
+  ok('清内存后重新 load 保留 model', G('S.aiApi && S.aiApi.model==="gpt-4o-mini"'), String(G('S.aiApi&&S.aiApi.model')));
+  ok('清内存后重新 load 保留 key', G('S.aiApi && S.aiApi.key==="sk-echo-test-9"'), String(G('S.aiApi&&S.aiApi.key')));
+  // 设置面板回填 + UI 保存链路
+  G('renderAI(); aiToggleSet();');
+  ok('设置面板回填已保存配置', G('document.getElementById("ai-ep").value==="https://api.example.com/v1" && document.getElementById("ai-key").value==="sk-echo-test-9"'));
+  ok('设置提示与实现对齐（独立 localStorage 键）', G('(document.getElementById("ai-set").textContent||"").indexOf("echo_ai_api")>=0 && (document.getElementById("ai-set").textContent||"").indexOf("localStorage")>=0'));
+  G('document.getElementById("ai-model").value="gpt-4o"; aiSaveSet();');
+  ok('UI 保存后独立键同步更新', G('(storageGet("echo_ai_api")||"").indexOf("gpt-4o")>=0'));
+  // 存档槽整快照不得含明文 API Key
+  G('saveSave(); saveSlot("slot1");');
+  const slotRaw = String(G('storageGet(SAVE_PREFIX+"slot1")||""'));
+  ok('存档槽快照不含明文 API Key', slotRaw.indexOf('sk-echo-test-9') < 0, slotRaw.slice(0, 100));
+  ok('存档槽快照 aiApi 无 key 字段', G('(function(){ var i=slotInfo("slot1"); return !!(i&&i.data) && !(i.data.aiApi && i.data.aiApi.key); })()'));
+  G('deleteSlot("slot1"); storageRemove("echo_ai_api"); S.aiApi=null;');
+});
+step('53.3 生存「神秘收获」掉落真实道具', () => {
+  G('boot(); newRun(); applyClass("sword"); survStart("sky");');
+  const n0 = Number(G('S.items.length') || 0);
+  G('survApply({item:1}, []);');
+  ok('触发收获后背包 +1', G('S.items.length===' + (n0 + 1)), String(G('S.items.length')));
+  ok('新增道具是 ITEMS 合法 id', G('!!itemById(S.items[S.items.length-1])'), String(G('S.items[S.items.length-1]')));
+  G('for(var _i=0;_i<30;_i++){ survApply({item:1}, []); }');
+  ok('批量收获全部为合法道具', G('S.items.length>0 && S.items.every(function(id){ return !!itemById(id); })'));
+  ok('收获道具计入背包计数', G('(function(){ var id=S.items[S.items.length-1]; return countItem(id)>=1; })()'));
+});
+step('53.4 生存体力显示与实际扣除一致', () => {
+  G('boot(); newRun(); applyClass("sword"); survStart("sky");');
+  const detail = [];
+  ['explore','gather','fight','social','craft','rest'].forEach(t => {
+    G('S.surv.event=null; S.surv.stamina=6; renderSurvival("sky");');
+    const shown = G('(function(){ var el=document.getElementById("sv-act-' + t + '"); var m=el&&el.textContent.match(/体力\\s*-\\s*(\\d+)/); return m? parseInt(m[1],10) : -1; })()');
+    G('S.surv.event=null; S.surv.stamina=6; survAct(' + JSON.stringify(t) + ');');
+    const spent = 6 - Number(G('S.surv.stamina'));
+    detail.push(t + '：显示 ' + shown + ' / 实扣 ' + spent);
+    ok('体力显示===实扣 · ' + t, typeof shown === 'number' && shown > 0 && shown === spent, detail[detail.length - 1]);
+  });
+});
+step('53.5 战斗日志上限与省略提示', () => {
+  G('var _bd=document.getElementById("battle-log"); if(!_bd){ _bd=document.createElement("div"); _bd.id="battle-log"; document.body.appendChild(_bd); } CB={hp:100,_log:[],_showHist:false,_logDropped:0}; for(var i=0;i<250;i++){ combatLog("line"+i,"ok"); }');
+  ok('战斗日志只保留最近 200 条', G('CB._log.length<=200'), String(G('CB._log.length')));
+  ok('日志保留最新内容', G('CB._log[CB._log.length-1].indexOf("line249")>=0'));
+  ok('被省略条数已记录', G('CB._logDropped===50'), String(G('CB._logDropped')));
+  G('toggleBattleHist();');
+  ok('历史渲染包含省略提示', G('(document.getElementById("battle-log").innerHTML||"").indexOf("更早的 50 条已省略")>=0'));
+  ok('展开历史不破坏日志内容', G('(document.getElementById("battle-log").innerHTML||"").indexOf("line249")>=0'));
+  G('toggleBattleHist(); CB=null;');
+});
+
 console.log('\n== 汇总 ==');
 console.log('通过:', pass, ' 失败:', fail);
 console.log('errors count:', errors.length);

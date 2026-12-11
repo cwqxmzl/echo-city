@@ -234,6 +234,12 @@ function renderCombat(){
 function combatLog(html, cls){
   if(!CB._log) CB._log=[];
   CB._log.push(`<span class="${cls}">${html}</span>`);
+  // 长战斗无上限会让数组与历史面板渲染线性膨胀：只留最近 BATTLE_LOG_LIMIT 条，裁掉的数量记进 _logDropped
+  if(CB._log.length > BATTLE_LOG_LIMIT){
+    const over = CB._log.length - BATTLE_LOG_LIMIT;
+    CB._log.splice(0, over);
+    CB._logDropped = (CB._logDropped||0) + over;
+  }
   const el = $('battle-log'); if(el) toggleBattleHist();
 }
 function combatPlayerAttack(heavy){

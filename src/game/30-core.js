@@ -51,7 +51,9 @@ function milestoneText(){
   return left.length? ('下个里程碑 · 轮回 '+left[0]+' 次（命运点/金币/全属性）') : '轮回满级 · 感谢你的坚持';
 }
 
-function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+/* HTML 转义：除 & < > 外必须转义引号——esc 的结果会进 value="..." 属性（如 AI 设置回填），
+   不转义引号时存储值里的 `"` 可闭合属性并注入 onfocus 等事件处理器（属性上下文自注入）。 */
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&#34;').replace(/'/g,'&#39;'); }
 
 /* ---------- 内心声音（Echo Voice · 借鉴《极乐迪斯科》思维内阁） ---------- */
 const ECHO_VOICES = [
@@ -104,6 +106,7 @@ function loadSave(){
   }catch(_){}
   const _ccs=storageGet('echo_custom_classes'); if(_ccs){ try{ S.customClasses=JSON.parse(_ccs)||[]; }catch(_){} }
   const _csk=storageGet('echo_custom_skills'); if(_csk){ try{ S.customSkills=JSON.parse(_csk)||{}; }catch(_){} }
+  loadAIApi();  // AI 引擎配置走独立键 echo_ai_api（不进存档白名单），启动 / 读档后恢复
   if(S.cls && !classById(S.cls)){ S.cls=null; }  // 自定义职业资产缺失时自愈，避免渲染崩溃
 }
 /* ---------- 第四十四轮：存档键显式登记（STATE_KEYS） ----------
@@ -133,6 +136,8 @@ function saveSlot(slot){
       return false;
     }
     const snap = JSON.parse(JSON.stringify(S));
+    // AI 引擎配置单独存在独立键：整快照不含 API Key，避免明文密钥写进存档文件。
+    if(snap.aiApi && typeof snap.aiApi==='object') delete snap.aiApi.key;
     if(snap.nodeId==='save') snap.nodeId = S._returnNode || 'map';
     const info = {
       v:2, t:Date.now(), slot,
@@ -163,14 +168,18 @@ function deleteSlot(slot){ try{ storageRemove(SAVE_PREFIX+slot); }catch(e){} }
 /* ===== 第十九轮：性能与容错（存储兜底/多槽自动存档/战斗日志裁剪/画质档位） ===== */
 const AUTO_KEY='echo-city-auto-idx';
 /* 战斗日志 DOM 裁剪：仅常驻最近 15 条，更早历史折叠查看（防几十回合后 DOM 爆炸） */
+/* 战斗日志上限：长战斗只保留最近 N 条，更早的在写入时裁掉并累计省略条数（历史面板提示已省略） */
+const BATTLE_LOG_LIMIT = 200;
 function toggleBattleHist(){
   if(!CB) return;
   CB._showHist=!!CB._showHist;
   const el=$('battle-log'); if(!el) return;
   const log=CB._log||[];
+  const dropped=Math.max(0, CB._logDropped||0);
   const hist=log.length-15;
-  const btn=hist>0?'<div class="blog-hist" data-action="toggleBattleHist">'+(CB._showHist?'▼ 收起历史':'▲ 查看更早 '+hist+' 条')+'</div>':'';
-  el.innerHTML=btn+(CB._showHist? log.join('<br>') : log.slice(-15).join('<br>'));
+  const btn=(hist>0||dropped>0)?'<div class="blog-hist" data-action="toggleBattleHist">'+(CB._showHist?'▼ 收起历史':'▲ 查看更早 '+(Math.max(0,hist)+dropped)+' 条')+'</div>':'';
+  const omitted=dropped>0?'<div class="blog-drop">…更早的 '+dropped+' 条已省略</div>':'';
+  el.innerHTML=btn+omitted+(CB._showHist? log.join('<br>') : log.slice(-15).join('<br>'));
   el.scrollTop=el.scrollHeight;
 }
 /* 分级画质：全效 / 精简 / 极速 */
@@ -230,6 +239,7 @@ function loadSlot(slot){
     // 避免 Object.assign 后 S 上缺键，在 renderMap / renderLocation 等处以 undefined 解引用崩溃。
     Object.assign(S, JSON.parse(JSON.stringify(S_DEFAULTS)), d);
     if(!S._locDone || typeof S._locDone!=='object' || Array.isArray(S._locDone)) S._locDone={};
+    loadAIApi();  // 读档后恢复独立键里的 AI 引擎配置（快照本身不含 key）
     return true;
   }catch(e){ return false; }
 }

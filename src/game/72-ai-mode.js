@@ -1,5 +1,26 @@
 const AI_META = {"sky": {"name": "浮空群岛", "style": "空岛仙侠", "stages": ["风之回廊", "雷池之底", "风语者王座"], "mood": ["风鸣如潮", "雷光炸裂", "云海翻涌"]}, "wuxia": {"name": "快活林黑市", "style": "武侠江湖", "stages": ["黑市门口", "赌坊深巷", "快活王密室"], "mood": ["刀光剑影", "骰声暗涌", "杀机四伏"]}, "xianxia": {"name": "青云剑宗遗迹", "style": "修仙仙侠", "stages": ["剑冢", "问剑碑", "守剑魂"], "mood": ["剑气如虹", "剑鸣低回", "灵雾弥漫"]}, "ocean": {"name": "深渊海沟", "style": "海洋克苏鲁", "stages": ["深海裂隙", "沉船祭坛", "深渊之眼"], "mood": ["洋流低语", "水压如狱", "幽蓝微光"]}, "apoc": {"name": "辐射废墟", "style": "末世废土", "stages": ["废土边缘", "辐射井底", "旧纪元核心"], "mood": ["焦土生烟", "辐射嗡鸣", "风沙扑面"]}, "fantasy": {"name": "巨龙巢穴", "style": "西幻龙族", "stages": ["龙穴入口", "龙之巢心", "龙之契约"], "mood": ["龙息灼热", "鳞片生辉", "财宝生光"]}, "sci": {"name": "深空站", "style": "科幻星域", "stages": ["失重闸门", "外星信号源", "深空站之心"], "mood": ["星光凝滞", "电流噼啪", "AI低语"]}, "inf": {"name": "副本中枢", "style": "无限流", "stages": ["副本之门", "副本核心区", "中枢之眼"], "mood": ["空间扭曲", "能量乱流", "血光隐现"]}, "zelda": {"name": "旷野神域", "style": "致敬塞尔达", "stages": ["复苏神庙", "英杰残响", "神兽核心"], "mood": ["瘴气弥漫", "神庙幽光", "神兽轰鸣"]}, "hollow": {"name": "圣巢深渊", "style": "致敬空洞骑士", "stages": ["地底虫巢", "白后残响", "深渊回响"], "mood": ["虫鸣低语", "骨钉寒光", "虚空无声"]}, "elden": {"name": "交界之地", "style": "致敬艾尔登法环", "stages": ["黄金树影", "赐福指引", "交界之王座"], "mood": ["黄金辉光", "重力压迫", "律法低鸣"]}, "pet": {"name": "精灵大陆", "style": "致敬宝可梦", "stages": ["精灵学院", "传说精灵森林", "精灵王座"], "mood": ["精灵嬉闹", "藤蔓低垂", "掌声雷动"]}, "sekiro": {"name": "苇名国", "style": "致敬只狼", "stages": ["苇名城下", "少主之托", "剑圣试炼"], "mood": ["樱落如血", "刀锋映月", "战鼓沉沉"]}, "hades": {"name": "冥界试炼", "style": "致敬哈迪斯", "stages": ["冥河渡口", "诸神恩赐", "死神赌约"], "mood": ["冥河滔滔", "神光垂落", "镰影森然"]}, "guoyun": {"name": "国运战场", "style": "国运流", "stages": ["国运祭坛", "气运抽卡", "国运之终"], "mood": ["山河变色", "气运翻涌", "战旗猎猎"]}, "wanzu": {"name": "万族战场", "style": "万族流", "stages": ["万族烽火", "异族使节", "万族之劫"], "mood": ["号角连天", "血染荒原", "烽烟四起"]}, "guimi": {"name": "诡秘之都", "style": "致敬诡秘之主", "stages": ["雾都旧城", "非凡序列", "愚者低语"], "mood": ["煤气灯影", "魔药微光", "低语回响"]}, "honghuang": {"name": "洪荒古界", "style": "洪荒流", "stages": ["混沌初开", "量劫因果", "问道圣人"], "mood": ["紫气东来", "量劫翻涌", "大道苍茫"]}, "zhutian": {"name": "诸天万界", "style": "诸天流", "stages": ["万界枢纽", "域外天魔", "诸天之主"], "mood": ["光流交汇", "世界碎片", "星辰低语"]}, "genshin": {"name": "提瓦特大陆", "style": "致敬原神", "stages": ["蒙德风起地", "深渊教团", "元素共鸣"], "mood": ["蒲公英飞", "元素流转", "七国回声"]}, "free": {"name": "自由梦境", "style": "无限叙事", "stages": ["空白之地", "光门之后", "命运岔路"], "mood": ["虚无缥缈", "光晕流转", "命运低语"]}};
 
+/* ---------- AI 引擎配置持久化 ----------
+   独立存储键，不进 STATE_KEYS / saveSave 白名单：刷新后仍在，但 API Key 不会随
+   saveSlot() 的整快照明文写进存档文件（saveSlot 额外剥掉 key 兜底）。 */
+const AI_API_KEY = 'echo_ai_api';
+function loadAIApi(){
+  let api = null;
+  try{
+    const raw = storageGet(AI_API_KEY);
+    if(raw){ api = JSON.parse(raw); }
+  }catch(_){ api = null; }
+  S.aiApi = (api && typeof api === 'object' && !Array.isArray(api)) ? api : null;
+  return S.aiApi;
+}
+function saveAIApi(){
+  try{
+    if(S.aiApi) storageSet(AI_API_KEY, JSON.stringify(S.aiApi));
+    else storageRemove(AI_API_KEY);
+    return true;
+  }catch(_){ return false; }
+}
+
 function aiStart(wid){
   if(!AI_META[wid]) wid='free';
   S.ai={on:true, world:wid, stage:0, log:[], mem:{}, turns:0};
@@ -66,13 +87,13 @@ function aiToggleSet(){
     <input id="ai-model" value="${esc(api.model||'gpt-4o-mini')}" placeholder="gpt-4o-mini">
     <button data-action="aiSaveSet">保存设置</button>
     <button data-action="aiToggleSet">收起</button>
-    <p class="hint">Key 只保存在你本机浏览器 localStorage，请求直接发往你填写的接口，不上传任何服务器。请求失败会自动切回本地引擎。</p>`;
+    <p class="hint">Key 只保存在你本机浏览器 localStorage 的独立键 echo_ai_api，不写进存档文件、也不会随存档槽导出（刷新后仍在）。请求直接发往你填写的接口，不上传任何服务器。请求失败会自动切回本地引擎。</p>`;
 }
 function aiSaveSet(){
   const ep=$('ai-ep').value.trim(), key=$('ai-key').value.trim(), model=$('ai-model').value.trim();
   if(ep||key){ S.aiApi={endpoint:ep,key:key,model:model||'gpt-4o-mini'}; }
   else { S.aiApi=null; }
-  saveSave(); renderAI();
+  saveAIApi(); saveSave(); renderAI();
 }
 function aiWorldPick(){
   const box=$('ai-scenepick');
