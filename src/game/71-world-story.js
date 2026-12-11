@@ -284,7 +284,6 @@ function finishWorldStory(wid, msg){
   $('wse-enter').onclick=function(){ renderBooster(wid); };
   saveSave();
 }
-function wsCanReplay(wid){ return (S.storyDone||[]).indexOf(wid)>=0; }
 
 /* ---------- 世界模拟器（搜打撤 · 刷资源 / 练手的沙盒） ---------- */
 

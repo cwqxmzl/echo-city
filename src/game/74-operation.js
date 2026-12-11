@@ -75,11 +75,7 @@ function startOperation(worldId){
   updateHUD();
   renderOperation();
 }
-function opPhaseIndex(){
-  if(OP.phase==='explore'||OP.phase==='combat') return 0;
-  if(OP.phase==='withdraw'||OP.phase==='withdrawing') return 1;
-  return 2;
-}
+
 function renderOperation(){
   // OP 可能在异步结算（撤离/遭遇战定时器）期间被「返回」清空；
   // 所有操作函数统一做判空，避免迟到的回调解引用 null。

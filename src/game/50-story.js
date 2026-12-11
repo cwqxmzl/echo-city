@@ -511,36 +511,3 @@ function doFateReroll(ck, mode, onDone){
   } else S._badStreak=0;
   onDone(res2);
 }
-function renderCheckFailWithReroll(res, c){
-  const v=$('view-scene');
-  const panel = v.querySelector('.panel');
-  const bar = document.createElement('div');
-  bar.className='choices'; bar.style.marginTop='10px';
-  const p = fatePrice();
-  bar.innerHTML = `
-    <div class="choice" id="reroll-btn"><span class="c-tag">【命运·回溯】</span>${p} 命运点，重掷一次<span class="c-desc">连续重掷递增：1→2→4→8 · 命运点：${S.fate}</span></div>
-    <div class="choice gamble-choice" id="gamble-btn"><span class="c-tag">【逆命·赌徒】</span>${p*2} 命运点 · 30% 天胡大成功 · 掷后必接受<span class="c-desc">破釜沉舟</span></div>
-    <div class="choice" id="accept-btn">接受这个结果，继续前行</div>`;
-  panel.appendChild(bar);
-  $('reroll-btn').onclick=()=>{
-    if(S.fate < p){ toastBanner('命运点不足','命运点不够支付这次重掷','#ff9c8c'); return; }
-    S.fate -= p; updateHUD();
-    doFateReroll(c,'back',(res2)=>{
-      bar.remove();
-      const target = res2.success ? c.succ : c.fail;
-      setTimeout(()=>gotoNode(target), 650);
-    });
-  };
-  $('gamble-btn').onclick=()=>{
-    S.fate -= p*2; updateHUD();
-    doFateReroll(c,'gamble',(res2)=>{
-      bar.remove();
-      const target = res2.success ? c.succ : c.fail;
-      setTimeout(()=>gotoNode(target), 650);
-    });
-  };
-  $('accept-btn').onclick=()=>{
-    const target = c.fail;
-    setTimeout(()=>gotoNode(target), 250);
-  };
-}

@@ -17,12 +17,12 @@
 //   9) 天赋选择 → 500ms 跳职业选择的定时器窗口内连点两张天赋卡：只应应用最后一次
 //  10) 职业选择 → 450ms 跳枢纽的定时器窗口内连点两张职业卡：只应入世一次
 //
-// 定时器站点逐条评估（全仓 22 处 setTimeout/setInterval，2026-12 扫描）：
+// 定时器站点逐条评估（全仓 20 处 setTimeout/setInterval = 18 + 2，2026-12 扫描）：
 //   - 72-ai-mode.js / 73-survival.js：全文**没有任何** setTimeout/setInterval
 //     （AI 叙事走 async fetch、生存是同步回合），不存在可测的定时器竞态；
 //     这两个模式与所有模式共用的入口视图跳转定时器已由场景 8)/9) 覆盖。
-//   - 50-story.js:531/539/544（650/250ms 后才 gotoNode）位于 renderCheckFailWithReroll()，
-//     全仓没有任何调用方（死代码），不是真实可达路径，故不为它加守卫。
+//   - 50-story.js 的 renderCheckFailWithReroll() 已作为死代码整函数删除
+//     （它曾含 650/250ms 跳转 ×3，全仓无调用方），不再有该定时器站点。
 //   - 30-core.js:141/144/198、20-data-meta.js:282/392、40-progress.js:75、50-story.js:34/198
 //     的提示条定时器整体被 try/catch 包裹，只碰自身 DOM/纯提示，无可解引用的单例。
 //   - 60-battle.js:498 自动战斗 setInterval 由 combatAutoStop() 在胜利/失败/撤离路径清理，

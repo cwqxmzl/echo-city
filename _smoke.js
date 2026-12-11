@@ -1799,6 +1799,39 @@ step('53.5 战斗日志上限与省略提示', () => {
   G('toggleBattleHist(); CB=null;');
 });
 
+console.log('\n== 54. 跨轮回单例残留扫描（P1-12 推广） ==');
+step('54.1 死亡→newRun 清空战斗 / 探索 / 面板 / 骰面与判定临时态', () => {
+  // 构造一局进行中状态：搜打撤 + 战斗 + 角色面板 + 判定/剧情/见闻/生存结算临时态
+  G(`boot(); newRun(); applyClass("sword"); S.stats.agi=999; S.party=[];
+     startOperation("sky");
+     startCombat("ghost","c1_intro","death",{opMode:true});
+     renderChar();
+     S._pendingDice="<span>old</span>"; S._curNode="c1_intro"; S._pendingWinNode="c1_ghost_kill";
+     S._pendingTransit="old-transit";
+     S._lastCheck={stat:"per",dc:50,label:"old",succ:"c1_intro",fail:"c1_intro"};
+     S._rerollPending=true; S._rerollCount=3; S._checkHist={"old|50":{fail:4,succ:0}};
+     S._critStreak=2; S._fumbStreak=2; S._consolation=true;
+     S.openFrag={c1_open_1:true}; S._survMsg="old-survival";`);
+  ok('前置：战斗/探索/面板/临时态均已置位', G('!!CB && !!OP && S.nodeId==="char" && !!S._pendingDice && !!S._lastCheck && S._rerollPending===true && S._critStreak===2 && !!S.openFrag.c1_open_1'));
+  G('renderDeath(); newRun();');
+  ok('战斗/探索单例已清空', G('CB===null && OP===null'));
+  ok('骰面/当前节点/待跳胜利节点已清空', G('S._pendingDice===null && S._curNode===null && S._pendingWinNode===null'));
+  ok('面板/视图节点已归位（无上一局残留）', G('S.nodeId===null'));
+  ok('判定临时态已归零（重掷/连击/安慰/动态难度历史）', G('S._lastCheck===null && S._rerollPending===false && S._rerollCount===0 && S._critStreak===0 && S._fumbStreak===0 && S._consolation===false && Object.keys(S._checkHist||{}).length===0'));
+  ok('剧情过渡/生存结算残留已清空', G('S._pendingTransit===null && S._survMsg===null'));
+  ok('见闻碎片标记复位（每局可重新触发）', G('Object.keys(S.openFrag||{}).length===0'));
+});
+step('54.2 连续两次 newRun 后状态归一', () => {
+  G('boot(); newRun();');
+  // 随机字段（开局属性 roll、氛围三字段及其派生血量）两局必然不同，排除后其余稳定字段应完全一致。
+  const snap = `(function(){ var skip={stats:1,maxHp:1,hp:1,maxMp:1,mp:1,_mood:1,_phase:1,_weather:1}; var o={}; for(var k in S){ if(!skip[k]) o[k]=S[k]; } return JSON.stringify(o); })()`;
+  const a = G(snap);
+  G('newRun();');
+  const b = G(snap);
+  ok('两次 newRun 后稳定字段快照一致（随机氛围三字段除外）', typeof a === 'string' && a.length > 100 && a === b, String(a).length + ' vs ' + String(b).length);
+  ok('两次 newRun 后仍无战斗/探索单例', G('CB===null && OP===null'));
+});
+
 console.log('\n== 汇总 ==');
 console.log('通过:', pass, ' 失败:', fail);
 console.log('errors count:', errors.length);

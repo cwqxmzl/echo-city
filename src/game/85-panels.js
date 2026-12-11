@@ -199,7 +199,7 @@ function moodState(){
   if(m<=4)  return {txt:'回响躁动', desc:'你打散的回响越多，这片街区的执念就越躁动。', color:'#e0a060'};
   return {txt:'锈雨将至', desc:'整条街的回响都醒了，它们在暗处盯着你。', color:'#d06050'};
 }
-function zoneHint(){ return moodState().desc; }
+
 function eventWeight(ev){
   let w = (ev.w!=null? ev.w : 10);
   const m = S._mood||0, a = S._acts||{}, lg = S._legacyMood||0;

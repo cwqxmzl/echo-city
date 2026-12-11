@@ -92,6 +92,12 @@ function newRun(){
   //（残留 OP 会让普通战斗死亡误判「圣巢深渊·魂」，残留骰面会串进下一次判定）
   CB=null; OP=null;
   S._pendingDice=null; S._curNode=null; S._pendingWinNode=null;
+  // 第四十五轮扩展：人物/探索/判定侧的临时态同样是「每局一次」语义，死亡/重开必须归零——
+  // 残留 _critStreak/_consolation 会让下一局第一次判定白送大成功，_lastCheck/_rerollPending
+  // 会渲染出指向上一局节点的重掷按钮，openFrag 会让本周目的见闻碎片不再触发。
+  S._pendingTransit=null; S._lastCheck=null; S._rerollPending=false; S._rerollCount=0;
+  S._checkHist={}; S._critStreak=0; S._fumbStreak=0; S._consolation=false;
+  S.openFrag={}; S._survMsg=null;
   S._mood = moodClamp(Math.round((S._legacyMood||0)*0.5)); S._acts = {comfort:0,smite:0,loot:0};
   S._phase = rand(4); S._weather = ['calm','calm','fog','rain'][rand(4)];
   S.stats = newStats();
