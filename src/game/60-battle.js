@@ -353,12 +353,14 @@ function combatUseSkill(sid){
   combatEnemyTurn();
 }
 function combatGuard(){
+  if(!CB) return; // 战斗结束后的残留点击窗口（见 combatFate 注释）
   CB.turn++;
   CB.buff.guard=Math.max(CB.buff.guard,1);
   combatLog(`你摆出防御姿态，本回合受到的伤害减半。`, 'pl');
   combatEnemyTurn();
 }
 function combatItem(itemId){
+  if(!CB) return; // 战斗结束后的残留点击窗口（见 combatFate 注释）
   CB.turn++;
   const idx=S.items.indexOf(itemId);
   if(idx<0) return;
@@ -369,6 +371,9 @@ function combatItem(itemId){
   combatEnemyTurn();
 }
 function combatFate(){
+  // 战斗结束时 combatVictory/combatDefeat 会先置 CB=null，之后约 0.9 秒内战斗界面
+  // 仍可见，此时点击动作按钮不应报错（同类函数 combatPlayerAttack 等已有此守卫）。
+  if(!CB) return;
   CB.turn++;
   S.fate--; updateHUD();
   S.flag._fateForce = true;

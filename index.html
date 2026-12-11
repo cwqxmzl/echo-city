@@ -9791,12 +9791,14 @@ function combatUseSkill(sid){
   combatEnemyTurn();
 }
 function combatGuard(){
+  if(!CB) return; // 战斗结束后的残留点击窗口（见 combatFate 注释）
   CB.turn++;
   CB.buff.guard=Math.max(CB.buff.guard,1);
   combatLog(`你摆出防御姿态，本回合受到的伤害减半。`, 'pl');
   combatEnemyTurn();
 }
 function combatItem(itemId){
+  if(!CB) return; // 战斗结束后的残留点击窗口（见 combatFate 注释）
   CB.turn++;
   const idx=S.items.indexOf(itemId);
   if(idx<0) return;
@@ -9807,6 +9809,9 @@ function combatItem(itemId){
   combatEnemyTurn();
 }
 function combatFate(){
+  // 战斗结束时 combatVictory/combatDefeat 会先置 CB=null，之后约 0.9 秒内战斗界面
+  // 仍可见，此时点击动作按钮不应报错（同类函数 combatPlayerAttack 等已有此守卫）。
+  if(!CB) return;
   CB.turn++;
   S.fate--; updateHUD();
   S.flag._fateForce = true;
@@ -10682,7 +10687,7 @@ function aiLocal(raw){
   }
   switch(it.type){
     case 'move': return aiL_move(meta,w,stage,stageName,enemy,special,rnd,it.t);
-    case 'look': return aiL_look(meta,w,stage,stageName,loot,enemy,rnd,it.t);
+    case 'look': return aiL_look(meta,w,stage,stageName,loot,enemy,special,rnd,it.t);
     case 'talk': return aiL_talk(meta,w,stage,stageName,special,rnd,it.t);
     case 'attack': return aiL_attack(meta,w,stage,stageName,enemy,rnd,it.t);
     case 'steal': return aiL_steal(meta,w,stage,stageName,rnd,it.t);
@@ -10711,7 +10716,7 @@ function aiL_move(meta,w,stage,stageName,enemy,special,rnd,t){
   }
   return {text:rnd(['你冒进了一步，脚下'+rnd(['一滑','一软','一陷'])+'，'+meta.mood[stage]+'中传来危险的声响，你只得退回。','前路被'+rnd(['落石','荆棘','机关'])+'挡住，你撞了个灰头土脸。']), dmg:4, xp:1};
 }
-function aiL_look(meta,w,stage,stageName,loot,enemy,rnd,t){
+function aiL_look(meta,w,stage,stageName,loot,enemy,special,rnd,t){
   const r=aiRoll('per',55);
   if(r.grade==='great'||r.grade==='pass'){
     const finds=rnd([

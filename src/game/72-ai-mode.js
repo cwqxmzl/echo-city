@@ -201,7 +201,7 @@ function aiLocal(raw){
   }
   switch(it.type){
     case 'move': return aiL_move(meta,w,stage,stageName,enemy,special,rnd,it.t);
-    case 'look': return aiL_look(meta,w,stage,stageName,loot,enemy,rnd,it.t);
+    case 'look': return aiL_look(meta,w,stage,stageName,loot,enemy,special,rnd,it.t);
     case 'talk': return aiL_talk(meta,w,stage,stageName,special,rnd,it.t);
     case 'attack': return aiL_attack(meta,w,stage,stageName,enemy,rnd,it.t);
     case 'steal': return aiL_steal(meta,w,stage,stageName,rnd,it.t);
@@ -230,7 +230,7 @@ function aiL_move(meta,w,stage,stageName,enemy,special,rnd,t){
   }
   return {text:rnd(['你冒进了一步，脚下'+rnd(['一滑','一软','一陷'])+'，'+meta.mood[stage]+'中传来危险的声响，你只得退回。','前路被'+rnd(['落石','荆棘','机关'])+'挡住，你撞了个灰头土脸。']), dmg:4, xp:1};
 }
-function aiL_look(meta,w,stage,stageName,loot,enemy,rnd,t){
+function aiL_look(meta,w,stage,stageName,loot,enemy,special,rnd,t){
   const r=aiRoll('per',55);
   if(r.grade==='great'||r.grade==='pass'){
     const finds=rnd([

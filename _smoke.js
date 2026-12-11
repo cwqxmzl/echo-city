@@ -1502,6 +1502,71 @@ step('45. file://直接打开', () => {
 });
 ok('第一阶段新增回归无运行时错误', errors.length===0);
 
+console.log('== 46. AI 剧情模式本地引擎 ==');
+step('46. look 指令引用 special 不再报错', () => {
+  // 定向回归：强制检定通过并让 rnd 取第 3 条文案（该文案拼接了 world 的 special 字段）。
+  // 修复前 aiL_look 缺少 special 形参，会抛 ReferenceError: special is not defined。
+  const r = G(`(function(){
+    var oldRoll = aiRoll;
+    var out;
+    try {
+      aiRoll = function(){ return { grade:'pass' }; };
+      var rnd = function(a){ return a[2]; };
+      out = aiL_look({ mood:[0,0,0] }, null, 0, '测试场景', '宝物', '敌人', '特色玩法', rnd, { t:1 });
+    } catch (e) {
+      aiRoll = oldRoll;
+      return 'ERR:' + e.message;
+    }
+    aiRoll = oldRoll;
+    return JSON.stringify({ text: out.text, gold: out.gold });
+  })()`);
+  ok('look 指令可正常结算', typeof r === 'string' && r.indexOf('ERR:') !== 0,
+    r === null ? '执行抛错（被 G() 捕获，通常为 ReferenceError）' : String(r).slice(0, 120));
+  const parsed = (() => { try { return JSON.parse(r); } catch (e) { return null; } })();
+  ok('look 成功文案包含世界特色(special)', !!(parsed && parsed.text && parsed.text.indexOf('特色玩法') >= 0),
+    parsed ? String(parsed.text).slice(0, 40) : 'n/a');
+});
+
+step('46. 各世界常见指令不报错', () => {
+  const r = G(`(function(){
+    var worlds = WORLDS.map(function(x){ return x.id; }).slice(0, 5);
+    var cmds = ['行动：向前走','看：观察四周','说：你好','行动：拿起宝物','行动：逃跑'];
+    var bad = [];
+    worlds.forEach(function(wid){
+      aiStart(wid);
+      cmds.forEach(function(cmd){
+        try { aiQuick(cmd); } catch (e) { bad.push(wid + '/' + cmd + ': ' + e.message); }
+      });
+    });
+    return JSON.stringify({ bad: bad });
+  })()`);
+  const parsed = (() => { try { return JSON.parse(r); } catch (e) { return null; } })();
+  ok('AI 模式常见指令无异常', !!(parsed && parsed.bad && parsed.bad.length === 0),
+    parsed && parsed.bad ? parsed.bad.slice(0, 3).join(' | ') : 'n/a');
+});
+
+console.log('== 47. 战斗结束后的残留点击窗口 ==');
+step('47. CB 为 null 时战斗动作不报错', () => {
+  // combatVictory 先把 CB 置空，但战斗界面还会停留约 0.9 秒，
+  // 这期间点击 防御 / 命运之力 / 药剂 不应抛错（否则会打断结算流程）。
+  const r = G(`(function(){
+    var oldCB = CB;
+    var fateBefore = S.fate;
+    CB = null;
+    var errs = [];
+    try { combatGuard(); } catch (e) { errs.push('combatGuard: ' + e.message); }
+    try { combatFate(); } catch (e) { errs.push('combatFate: ' + e.message); }
+    try { combatItem('potion'); } catch (e) { errs.push('combatItem: ' + e.message); }
+    var fateAfter = S.fate;
+    CB = oldCB;
+    return JSON.stringify({ errs: errs, fateUnchanged: fateBefore === fateAfter });
+  })()`);
+  const parsed = (() => { try { return JSON.parse(r); } catch (e) { return null; } })();
+  ok('CB 为 null 时战斗动作不抛错', !!(parsed && parsed.errs && parsed.errs.length === 0),
+    parsed && parsed.errs ? parsed.errs.slice(0, 3).join(' | ') : 'n/a');
+  ok('CB 为 null 时命运点不被误扣', !!(parsed && parsed.fateUnchanged === true));
+});
+
 console.log('\n== 汇总 ==');
 console.log('通过:', pass, ' 失败:', fail);
 console.log('errors count:', errors.length);
