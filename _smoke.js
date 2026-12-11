@@ -1,8 +1,20 @@
 // 回响之城 · 冒烟测试 v5（角色/技能/背包/箱庭探索/队伍/自定义剧本/机制优化）
 const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
 const { JSDOM } = require('jsdom');
-const html = fs.readFileSync('D:/Git_draft/echo-city/index.html', 'utf8');
-const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/' });
+const INDEX_PATH = path.join(__dirname, 'index.html');
+const html = fs.readFileSync(INDEX_PATH, 'utf8');
+const gameSource = fs.readFileSync(path.join(__dirname, 'src', 'game.js'), 'utf8');
+const dom = new JSDOM(html, {
+  runScripts: 'dangerously',
+  pretendToBeVisual: true,
+  url: 'http://localhost/',
+  beforeParse(window) {
+    window.scrollTo = () => {};
+    window.alert = () => {};
+  }
+});
 const w = dom.window, d = w.document;
 const errors = [];
 w.setTimeout = (fn) => { try { fn(); } catch (e) { errors.push('setTimeout: ' + (e.stack || e.message)); } };
@@ -16,6 +28,14 @@ const active = id => d.getElementById(id).classList.contains('active');
 const G = fn => { try { return w.eval(fn); } catch (e) { return null; } };
 const gv = (path, name) => { try { return w.eval(path + (name ? '.' + name : '')); } catch (e) { return undefined; } };
 function step(name, fn) { try { fn(); } catch (e) { fail++; console.log('  ✗', name, '→', e.message); errors.push(e.stack || e.message); } }
+
+// 第四十四轮：全局固定随机种子 → 冒烟确定性（消除加权抽取/战斗随机 flaky）
+G('setRandSeed(20260910);');
+console.log('== 44.0 随机种子前置固定 ==');
+step('44.0 种子可复现与范围', () => {
+  ok('同种子序列可复现', G('(function(){ setRandSeed(42); const a=rand(100); setRandSeed(42); const b=rand(100); return a===b && a>=0 && a<100; })()'));
+  ok('默认Math.random兜底', G('(function(){ setRandSeed(null); const r=rand(100); setRandSeed(20260910); return typeof r==="number" && r>=0 && r<100; })()'));
+});
 
 G('boot(); newRun();');
 
@@ -253,7 +273,7 @@ step('结局视图有继续按钮', () => {
 
 console.log('== 11. 新增知名游戏世界 ==');
 step('世界数量与数据', () => {
-  ok('共19个世界', G('WORLDS.length===20'));
+  ok('共20个世界', G('WORLDS.length===20'));
   ok('新增游戏世界id', G('["zelda","hollow","elden","pet","sekiro","hades"].every(id=>WORLDS.some(w=>w.id===id))'));
   ok('新增小说世界id', G('["guoyun","wanzu","guimi","honghuang","zhutian"].every(id=>WORLDS.some(w=>w.id===id))'));
   ok('新技能存在', G('["pale","catch","blitz","guoyun","tarot","zhutian"].every(id=>!!SKILLS[id])'));
@@ -368,7 +388,7 @@ step('敌人先手机制', () => {
 
 console.log('== 14. 箱庭探索：状态恢复 / 特色产物 / 强制撤离 / 联动 ==');
 step('世界特色产物池', () => {
-  ok('19世界均有特色产物池', G('WORLDS.every(w=>WORLD_TREASURE[w.id] && WORLD_TREASURE[w.id].length>=3)'));
+  ok('20世界均有特色产物池', G('WORLDS.every(w=>WORLD_TREASURE[w.id] && WORLD_TREASURE[w.id].length>=3)'));
   ok('产物含装备', G('WORLD_TREASURE.zelda.some(t=>t.kind==="item" && t.id==="mastersword")'));
   ok('产物含技能', G('WORLD_TREASURE.sky.some(t=>t.kind==="skill" && t.id==="blade")'));
 });
@@ -559,7 +579,7 @@ step('永恒防御（SSS·一切防御技能自动升金）', () => {
   G('window.rand=(n)=>Math.floor(Math.random()*n)');
   ok('狂徒·金每回合回血', hp1 > Math.floor(G('S.maxHp')*0.5));
   // 无敌·金（致命伤害 40% 免疫）
-  G('boot(); newRun(); applyClass("sword"); S.talents=["eternal"]; startCombat("w_sky",null,"death",{})');
+  G('setRandSeed(7); boot(); newRun(); applyClass("sword"); S.talents=["eternal"]; startCombat("w_sky",null,"death",{})');
   G('S.stats.agi=-60; S.equip.weapon=null; S.equip.armor=null; S.hp=1; CB.dc=999; CB.hp=999; window.rand=(n)=> n===4 ? 0 : 30');
   G('combatEnemyTurn()');
   ok('无敌·金致命免疫', G('S.hp>=1 && CB._eternalInv===true'));
@@ -1057,14 +1077,14 @@ step('第二十二轮：重掷趣味化（双模式/递增/彩蛋）', () => {
   ok('回溯重掷显示', G('document.getElementById("scene-choices").innerHTML.indexOf("命运·回溯")>=0'));
   ok('逆命重掷显示', G('document.getElementById("scene-choices").innerHTML.indexOf("逆命·赌徒")>=0'));
   // 逆命 30% 天胡
-  G('var _bakRandom=Math.random; Math.random=function(){ return 0.2; };');
+  G('setRandSeed(null); var _bakRandom=Math.random; Math.random=function(){ return 0.2; };');
   ok('逆命30%天胡大成功', G('(function(){ var ck={stat:"per",dc:60,label:"T"}; var r; doFateReroll(ck,"gamble",function(x){r=x;}); return r.crit===true && r.gamble===true; })()'));
   // 命运垂青：连续 2 次大成功 → 回响碎片 +1
   ok('命运垂青彩蛋', G('(function(){ var ck={stat:"per",dc:60,label:"T2"}; S.echoes=0; S._critStreak=0; doFateReroll(ck,"gamble",function(){}); doFateReroll(ck,"gamble",function(){}); return S.echoes>=1; })()'));
   // 非酋慰藉：连续 3 次重掷失败 → 下次必大成功
   G('Math.random=function(){ return 0.99; };');
   ok('非酋慰藉彩蛋', G('(function(){ var bak=runCheck; runCheck=function(){ return {stat:"per",dc:60,label:"T3",roll:20,mod:0,total:20,crit:false,fumb:false,success:false,rerolled:false}; }; try{ S._consolation=false; S._badStreak=0; var ck={stat:"per",dc:60,label:"T3"}; doFateReroll(ck,"back",function(){}); doFateReroll(ck,"back",function(){}); doFateReroll(ck,"back",function(){}); return S._consolation===true; } finally { runCheck=bak; } })()'));
-  G('Math.random=_bakRandom;');
+  G('Math.random=_bakRandom; setRandSeed(20260910);');
   ok('无运行时错误(第二十二轮)', errors.length === 0);
 });
 
@@ -1076,7 +1096,7 @@ step('第二十三轮：探索事件权重动态化（行为驱动/可视化/干
   // eventWeight 方向：混乱→战斗重、安宁→剧情重
   ok('权重方向（混乱战斗重/安宁剧情重）', G('(function(){ S._mood=5; S._acts={comfort:0,smite:0,loot:0}; var wf=eventWeight({kind:"fight"}); var ws=eventWeight({kind:"story"}); S._mood=-5; var wf2=eventWeight({kind:"fight"}); var ws2=eventWeight({kind:"story"}); S._mood=0; return wf>ws && ws2>wf2; })()'));
   // pickWeightedEvent 边界
-  ok('加权抽取边界', G('(function(){ var bak=Math.random; var pool=[{kind:"story",name:"A"},{kind:"loot",name:"B"}]; S._mood=5; S._acts={comfort:0,smite:0,loot:0}; Math.random=function(){return 0;}; var a=pickWeightedEvent(pool).name; Math.random=function(){return 0.999;}; var b=pickWeightedEvent(pool).name; Math.random=bak; S._mood=0; return typeof a==="string" && typeof b==="string"; })()'));
+  ok('加权抽取边界', G('(function(){ setRandSeed(null); var bak=Math.random; var pool=[{kind:"story",name:"A"},{kind:"loot",name:"B"}]; S._mood=5; S._acts={comfort:0,smite:0,loot:0}; Math.random=function(){return 0;}; var a=pickWeightedEvent(pool).name; Math.random=function(){return 0.999;}; var b=pickWeightedEvent(pool).name; Math.random=bak; setRandSeed(20260910); S._mood=0; return typeof a==="string" && typeof b==="string"; })()'));
   // recordAct 行为驱动
   ok('行为驱动（story成功→安宁·comfort++）', G('(function(){ S._mood=0; S._acts={comfort:0,smite:0,loot:0}; recordAct("story",true); var m1=S._mood; recordAct("fight",false); return m1===-1 && S._acts.comfort===1 && S._acts.smite===1 && S._mood===1; })()'));
   // 特殊连锁：回响围剿 / 记忆洪流
@@ -1138,7 +1158,7 @@ step('第二十八轮：玩法数值与平衡（天赋品级特色差/词条流�
   ok('词条流派标记（18枚含流派）', G('(function(){ return TAG_POOL.length===18 && TAG_POOL.every(function(t){ return !!t.set; }); })()'));
   ok('流派激活（同流派2枚触发）', G('(function(){ S.equippedTags=["rage","luck"]; var a=tagSetActive(); S.equippedTags=[]; return a.length===1 && a[0]==="crit"; })()'));
   ok('万般词条万能计数', G('(function(){ S.equippedTags=["omni","vamp"]; var a=tagSetActive(); S.equippedTags=[]; return a.indexOf("leech")>=0 && a.indexOf("crit")<0; })()'));
-  ok('万界金宝箱 wealth +25%', G('(function(){ S.equippedTags=["harvest","insight"]; S.gold=0; var bak=Math.random; Math.random=function(){return 0;}; var r=grantTreasure({kind:"gold",min:100,max:100,n:"金币"},null); Math.random=bak; S.equippedTags=[]; return S.gold===125; })()'));
+  ok('万界金宝箱 wealth +25%', G('(function(){ S.equippedTags=["harvest","insight"]; S.gold=0; var bak=Math.random; Math.random=function(){return 0;}; var r=grantTreasure({kind:"gold",min:100,max:100,n:"金币"},null); Math.random=bak; setRandSeed(20260910); S.equippedTags=[]; return S.gold===125; })()'));
   ok('套装检测（同世界2件触发）', G('(function(){ S.equip={weapon:"mastersword",armor:"dragon_scale",trinket:null}; var a=setBonus(); S.equip={weapon:null,armor:null,trinket:null}; return a.length===1 && a[0]==="fantasy"; })()'));
   ok('初始装备不触发套装', G('(function(){ S.equip={weapon:"iron_sword",armor:"cloth",trinket:null}; var a=setBonus(); S.equip={weapon:null,armor:null,trinket:null}; return a.length===0; })()'));
   ok('第一轮回新手友好（难度-5）', G('(function(){ S.run=1; var a=dynDcAdjust(50); return a===45; })()'));
@@ -1192,7 +1212,7 @@ step('第三十一轮：梯度成就体系扩展（困难/隐藏档·跨周目�
   ok('困难档成就带高奖励', G('(function(){ var a=ACHIEVEMENTS.find(function(x){return x.id==="deathless-run";}); return a && a.echo===15 && a.fate===2; })()'));
   ok('隐藏档成就带称号', G('(function(){ var a=ACHIEVEMENTS.find(function(x){return x.id==="fumb-streak";}); return a && a.tier===3 && a.title==="非酋之王"; })()'));
   ok('renderDeath 死亡计数+局内标记', G('(function(){ S._deaths=3; S._runDeath=false; renderDeath(); return S._deaths===4 && S._runDeath===true; })()'));
-  ok('doFateReroll 累计重掷计数', G('(function(){ S._rerolls=0; S._rerollsThisRun=0; var ck={stat:"per",dc:60,label:"T"}; var b=Math.random; Math.random=function(){ return 0.2; }; doFateReroll(ck,"gamble",function(){}); Math.random=b; return (S._rerolls||0)>=1 && (S._rerollsThisRun||0)>=1; })()'));
+  ok('doFateReroll 累计重掷计数', G('(function(){ S._rerolls=0; S._rerollsThisRun=0; var ck={stat:"per",dc:60,label:"T"}; setRandSeed(null); var b=Math.random; Math.random=function(){ return 0.2; }; doFateReroll(ck,"gamble",function(){}); Math.random=b; setRandSeed(20260910); return (S._rerolls||0)>=1 && (S._rerollsThisRun||0)>=1; })()'));
   ok('一命通关+顺天而行（0死亡0重掷通关）', G('(function(){ S.achievements=[]; S._runDeath=false; S._rerollsThisRun=0; S.talents=["mem"]; S.cls="sword"; S.worldsCleared=[]; S._clsClears={}; OP={world:{id:"sky31",reward:{type:"none"}}}; var r=opWorldReward(); return S.achievements.indexOf("deathless-run")>=0 && S.achievements.indexOf("nofate-1")>=0 && r.first===true; })()'));
   ok('死亡过不触发一命（仍触发顺天）', G('(function(){ S.achievements=[]; S._runDeath=true; S._rerollsThisRun=0; S.worldsCleared=[]; OP={world:{id:"sky31b",reward:{type:"none"}}}; opWorldReward(); return S.achievements.indexOf("deathless-run")<0 && S.achievements.indexOf("nofate-1")>=0; })()'));
   ok('白手起家（D/C级天赋通关）', G('(function(){ S.achievements=[]; S._runDeath=true; S._rerollsThisRun=1; S.talents=["mem"]; S.worldsCleared=[]; OP={world:{id:"sky31c",reward:{type:"none"}}}; opWorldReward(); return S.achievements.indexOf("dgrade-clear")>=0; })()'));
@@ -1264,7 +1284,7 @@ step('未揭示时隐藏选项隐藏', () => {
   ok('mystery选项被过滤', G('(function(){ var c=filterChoices(NODES["c3_memory"].choices); return !c.some(x=>x.hidden); })()'));
 });
 step('错误捕获记录日志', () => {
-  ok('dispatch error 后 _errCount/_errLog 记录', G('(function(){ var b=window._errCount||0; var ev=new ErrorEvent("error",{message:"diag-boom",filename:"x.js",lineno:7}); window.dispatchEvent(ev); return (window._errCount||0)===b+1 && (window._errLog||[]).some(x=>String(x.m).indexOf("diag-boom")>=0); })()'));
+  ok('dispatch error 后 _errCount/_errLog 记录', G('(function(){ var b=window._errCount||0; var ce=console.error; console.error=function(){}; try { var ev=new ErrorEvent("error",{message:"diag-boom",filename:"x.js",lineno:7}); window.dispatchEvent(ev); } finally { console.error=ce; } return (window._errCount||0)===b+1 && (window._errLog||[]).some(x=>String(x.m).indexOf("diag-boom")>=0); })()'));
   ok('localStorage 错误日志写入', G('(function(){ var l=JSON.parse(localStorage.getItem("echo_err_log")||"[]"); return l.some(x=>String(x.m).indexOf("diag-boom")>=0); })()'));
   errors.length = 0; // 清掉故意触发的 diag-boom，避免污染本轮无错误断言
 });
@@ -1314,20 +1334,146 @@ ok('无运行时错误(第三十五轮)', errors.length === 0);
 
 
 
-step('36. 开局随机前置见闻', () => {
+
+step('36. 开局见闻碎片化（第四十三轮重构）', () => {
   G('boot(); newRun();');
-  ok('开局事件池存在', G('OPENING_EVENTS && OPENING_EVENTS.length>=3'));
-  const _s = G('NODES["c1_intro"].choices[0].succ');
-  ok('判定成功分支接入前置事件', typeof _s==='string' && _s.indexOf('c1_open_')===0);
-  ok('原判定目标已保留', G('NODES["c1_intro"]._openRet && NODES["c1_intro"]._openRet[0]==="c1_per_ok"'));
-  ok('事件节点已注册且可渲染', G('(function(){ const id=NODES["c1_intro"].choices[0].succ; const n=NODES[id]; return !!n && !!n.choices && n.choices.length>=1 && n.text.length>0; })()'));
-  ok('事件链尾指回原判定目标', G('(function(){ const id=NODES["c1_intro"].choices[0].succ; const ch=NODES[id].choices; const last=ch[ch.length-1]; const g=last.goto||last.succ; return g==="c1_per_ok"; })()'));
-  ok('失败分支独立接入', G('(function(){ const f=NODES["c1_intro"].choices[0].fail; return typeof f==="string" && f.indexOf("c1_open_")===0 && f!==NODES["c1_intro"].choices[0].succ; })()'));
-  ok('重开重新抽事件仍合法', G('(function(){ newRun(); const a=NODES["c1_intro"].choices[0].succ; newRun(); const b=NODES["c1_intro"].choices[0].succ; return a.indexOf("c1_open_")===0 && b.indexOf("c1_open_")===0; })()'));
-  ok('周目≥3前置事件链为2个', G('(function(){ S.run=3; newRun(); const id=NODES["c1_intro"].choices[0].succ; const ch=NODES[id].choices; const g=ch[ch.length-1].goto||""; return g.indexOf("c1_open_")===0; })()'));
-  ok('直觉分支也接入事件', G('(function(){ const z=NODES["c1_intro"].choices[1].goto; return typeof z==="string" && z.indexOf("c1_open_")===0; })()'));
-  ok('无运行时错误(第三十六轮)', errors.length===0);
+  ok('开局碎片池存在', G('OPENING_EVENTS && OPENING_EVENTS.length>=4'));
+  ok('醒来主线不再被强制注入见闻', G('NODES["c1_intro"].choices[0].succ==="c1_per_ok" && NODES["c1_intro"].choices[0].fail==="c1_per_bad" && NODES["c1_intro"].choices[1].goto==="c1_plaza"'));
+  ok('旧日街区 4 个地点绑定见闻碎片', G('(function(){ const l=locById("street"); const f=l.spots.filter(x=>x.frag); return f.length===4 && f.some(x=>x.frag==="c1_open_1") && f.some(x=>x.frag==="c1_open_2") && f.some(x=>x.frag==="c1_open_3") && f.some(x=>x.frag==="c1_open_4"); })()'));
+  ok('碎片节点可生成并标记拾取', G('(function(){ S.openFrag={}; openFrag("c1_open_1"); const n=NODES["c1_open_1"]; return !!n && !!n.choices && n.choices.length>=1 && n.text.length>0 && S.openFrag["c1_open_1"]===true; })()'));
+  ok('碎片选择后回地图（不串主线）', G('(function(){ const n=NODES["c1_open_1"]; return n.choices.every(c=>(c.goto||c.succ||c.fail)==="__loc__"); })()'));
+  ok('碎片可被地点先触发（activateSpot 分支）', G('(function(){ const l=locById("street"); const s=l.spots.find(x=>x.frag==="c1_open_1"); return typeof openFrag==="function" && !!s; })()'));
+  ok('拾取后地点恢复正常探索', G('(function(){ S.openFrag={c1_open_1:true}; const l=locById("street"); const s=l.spots.find(x=>x.frag==="c1_open_1"); return (S.openFrag||{})[s.frag]===true && !(s.frag && !(S.openFrag||{})[s.frag]); })()'));
+  ok('四个碎片文本与地点语义匹配', G('(function(){ const t1=NODES["c1_open_1"]?NODES["c1_open_1"].text:""; return t1.indexOf("收音机")>=0; })()'));
+  ok('无运行时错误(第四十三轮)', errors.length===0);
 });
+
+console.log('== 44. 事件委托 / 随机种子 / 存档键登记 ==');
+step('44. 事件委托data-action点击', () => {
+  ok('委托层触发带参动作', G('(function(){ window.__t44=null; const b=document.createElement("button"); b.setAttribute("data-action","__t44"); b.setAttribute("data-args", JSON.stringify([7,"\u7532"])); document.body.appendChild(b); window.__t44=(x,y)=>{ window.__t44=String(x)+y; }; b.click(); return window.__t44==="7\u7532"; })()'));
+  ok('委托层忽略未知动作', G('(function(){ const b=document.createElement("button"); b.setAttribute("data-action","__no_such_fn_44"); document.body.appendChild(b); b.click(); return true; })()'));
+});
+step('44. 存档键显式登记', () => {
+  ok('STATE_KEYS 无缺失', G('assertStateKeys().missing.length===0'));
+  ok('清单键数=34', G('assertStateKeys().total===34'));
+  ok('saveSave 键集合=清单', G('(function(){ saveSave(); const k=Object.keys(JSON.parse(localStorage.getItem(STORE_KEY))).sort().join(","); const e=STATE_KEYS.cross.concat(STATE_KEYS.arena).sort().join(","); return k===e; })()'));
+  ok('loadSave 回读兼容', G('(function(){ const before=S.run; saveSave(); loadSave(); return S.run===before && assertStateKeys().missing.length===0; })()'));
+});
+
+console.log('== 45. 第一阶段结构 / 存储容错 / 离线回归 ==');
+step('45. 可维护源码与单文件产物', () => {
+  ok('存储访问集中于适配层', !/localStorage\s*\./.test(gameSource));
+  ok('HTML字符串内联onclick零残留', !/\sonclick\s*=/i.test(gameSource));
+  ok('单文件无外部脚本依赖', !/<script\b[^>]*\bsrc\s*=/i.test(html));
+  ok('window全局测试接口保留', ['boot','newRun','applyClass','saveSave','loadSave','storageGet','storageSet','storageRemove','aiStart'].every(k=>typeof w[k]==='function'));
+});
+step('45. 写入失败后读取内存最新值', () => {
+  const r = G(`(() => {
+    const original = window.localStorage;
+    let persisted = 'old';
+    try {
+      Object.defineProperty(window, 'localStorage', { configurable:true, value:{
+        getItem(){ return persisted; },
+        setItem(){ throw new DOMException('full', 'QuotaExceededError'); },
+        removeItem(){ persisted = null; }
+      }});
+      const write = storageSet('__phase1_storage', 'new');
+      const latest = storageGet('__phase1_storage');
+      storageRemove('__phase1_storage');
+      return { write, latest, afterRemove:storageGet('__phase1_storage') };
+    } finally {
+      Object.defineProperty(window, 'localStorage', { configurable:true, value:original });
+    }
+  })()`);
+  ok('写盘失败后读取新值而非旧值', r && r.write===false && r.latest==='new');
+  ok('删除同时清理内存与持久化值', r && r.afterRemove===null);
+});
+step('45. 禁用localStorage时仍可启动与读回', () => {
+  const r = G(`(() => {
+    const original = window.localStorage;
+    try {
+      Object.defineProperty(window, 'localStorage', { configurable:true, get(){ throw new DOMException('blocked', 'SecurityError'); } });
+      let booted = true;
+      try { boot(); } catch (_) { booted = false; }
+      S.run = 9;
+      const persisted = saveSave();
+      S.run = 1;
+      loadSave();
+      const restored = S.run;
+      storageSet('echo_custom_classes', JSON.stringify([{id:'__memory_class',name:'内存职业'}]));
+      loadSave();
+      const custom = (S.customClasses||[]).some(c=>c.id==='__memory_class');
+      storageRemove(STORE_KEY);
+      storageRemove('echo_custom_classes');
+      return { booted, persisted, restored, custom };
+    } finally {
+      Object.defineProperty(window, 'localStorage', { configurable:true, value:original });
+    }
+  })()`);
+  ok('禁用存储时boot不抛错', r && r.booted===true);
+  ok('主存档内存写入并读回', r && r.persisted===false && r.restored===9);
+  ok('自定义资产也可内存回退', r && r.custom===true);
+});
+step('45. 委托参数异常不会误触发动作', () => {
+  const r = G(`(() => {
+    window.__phase1Calls = 0;
+    window.__phase1Action = function(){ window.__phase1Calls++; };
+    const malformed = document.createElement('button');
+    malformed.setAttribute('data-action', '__phase1Action');
+    malformed.setAttribute('data-args', '{broken');
+    document.body.appendChild(malformed);
+    malformed.click();
+    const afterMalformed = window.__phase1Calls;
+    const nonArray = document.createElement('button');
+    nonArray.setAttribute('data-action', '__phase1Action');
+    nonArray.setAttribute('data-args', '{"value":1}');
+    document.body.appendChild(nonArray);
+    nonArray.click();
+    const afterNonArray = window.__phase1Calls;
+    malformed.remove(); nonArray.remove();
+    return { afterMalformed, afterNonArray };
+  })()`);
+  ok('畸形JSON不执行动作', r && r.afterMalformed===0);
+  ok('非数组参数不执行动作', r && r.afterNonArray===0);
+});
+step('45. AI场景选择统一走事件委托', () => {
+  G('boot(); newRun(); applyClass("sword"); renderAI(); aiWorldPick();');
+  ok('AI场景无内联onclick属性', d.querySelectorAll('#ai-scenepick .ai-witem[onclick]').length===0);
+  const items = [...d.querySelectorAll('#ai-scenepick .ai-witem[data-action="aiStart"]')];
+  ok('21个AI场景均绑定委托动作', items.length===21);
+  const target = items.find(el=>el.getAttribute('data-args')==='["genshin"]');
+  if(target) target.click();
+  ok('点击委托场景可进入提瓦特', G('S.ai.on===true && S.ai.world==="genshin"'));
+});
+step('45. file://直接打开', () => {
+  const fileErrors = [];
+  const fileDom = new JSDOM(html, {
+    runScripts:'dangerously',
+    pretendToBeVisual:true,
+    url:pathToFileURL(INDEX_PATH).href,
+    beforeParse(window){
+      window.scrollTo = () => {};
+      window.alert = () => {};
+      window.addEventListener('error', e=>fileErrors.push(e.message));
+    }
+  });
+  try {
+    const fw = fileDom.window;
+    fw.setTimeout = fn => { try { fn(); } catch(e) { fileErrors.push(e.stack||e.message); } return 0; };
+    const result = fw.eval(`(() => {
+      try {
+        boot(); newRun(); applyClass('sword');
+        return { ready:S.cls==='sword' && document.querySelectorAll('.view').length===21 };
+      } catch(e) { return { error:e.stack||e.message }; }
+    })()`);
+    if(result && result.error) console.log('  file:// 错误:', result.error);
+    ok('file://可启动并选择职业', result && result.ready===true);
+    ok('file://启动无运行时错误', result && !result.error && fileErrors.length===0);
+  } finally {
+    fileDom.window.close();
+  }
+});
+ok('第一阶段新增回归无运行时错误', errors.length===0);
 
 console.log('\n== 汇总 ==');
 console.log('通过:', pass, ' 失败:', fail);

@@ -1,0 +1,12 @@
+# 依赖
+node_modules/
+
+# 过程产物（构建 / 测试 / 预览渲染生成，不入库）
+.preview/
+qa-results/
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

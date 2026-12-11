@@ -1,8 +1,10 @@
 // 验证回响之城数据图完整性
 const fs = require('fs');
+const path = require('path');
 const vm = require('vm');
-const html = fs.readFileSync('D:/Git_draft/echo-city/index.html', 'utf8');
+const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const m = html.match(/<script>([\s\S]*?)<\/script>/);
+if (!m) throw new Error('index.html 中未找到主内联脚本');
 const js = m[1];
 
 const sandbox = {
@@ -49,8 +51,8 @@ function collectReach(start) {
   const seen = new Set();
   function walk(id) {
     if (seen.has(id)) return;
+    const n = NODES[id]; if (!n) return; // death 等引擎视图不计入剧情节点数
     seen.add(id);
-    const n = NODES[id]; if (!n) return;
     (n.choices || []).forEach(c => {
       if (c.goto && !SKIP_GOTO.has(c.goto)) walk(c.goto);
       if (c.succ) walk(c.succ);

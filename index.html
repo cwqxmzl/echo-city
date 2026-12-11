@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
+<!-- 维护请编辑 src/game.js、src/storage.js 或本模板，再运行 npm run build；index.html 是可直接离线打开的生成产物。 -->
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -742,6 +743,44 @@ body[data-q="lite"] .dice-log.show, body[data-q="lite"] .view.active{animation-d
   </main>
 </div>
 <script>
+"use strict";
+
+/* 本地存储适配层：持久化不可用时，当前页面内仍保留最新值。 */
+const AUTO_MEM = Object.create(null);
+const hasMemoryValue = key => Object.prototype.hasOwnProperty.call(AUTO_MEM, key);
+
+function storageGet(key) {
+  // 写 localStorage 失败后，即使能读到旧持久化值，也必须优先读内存新值。
+  if (hasMemoryValue(key)) return AUTO_MEM[key];
+  try {
+    return localStorage.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+function storageSet(key, value) {
+  const text = String(value);
+  try {
+    localStorage.setItem(key, text);
+    delete AUTO_MEM[key];
+    return true;
+  } catch (_) {
+    AUTO_MEM[key] = text;
+    return false;
+  }
+}
+
+function storageRemove(key) {
+  delete AUTO_MEM[key];
+  try {
+    localStorage.removeItem(key);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 "use strict";
 
 
@@ -7955,10 +7994,24 @@ const S = {
   stats:{str:0,agi:0,int:0,cha:0,con:0,per:0}, voice:null, _lastCheck:null, _rerollPending:false, _pendingDice:null, _pendingTransit:null, _rerollCount:0, _critStreak:0, _badStreak:0, _seenNodes:[], _curNode:null, _mood:0, _legacyMood:0, _acts:{comfort:0,smite:0,loot:0}, _memoryVisions:0, _phase:0, _weather:'calm', _codex:{}, _codexLineDone:{},
   flag:{}, nodeId:null, customClasses:[], customSkills:{}, worldsCleared:[], tagBag:[], equippedTags:[], worldStory:{}, storyDone:[], wsVars:{}, aiCleared:[], aiApi:null, surv:null, survBest:{}, survCleared:[]
 };
+function freshSaveDefault(key){
+  const value = _SAVE_DEFAULTS[key];
+  if(Array.isArray(value)) return [];
+  if(value && typeof value==='object') return {};
+  return value;
+}
 function loadSave(){
-  try{ const d = JSON.parse(localStorage.getItem(STORE_KEY)); if(d){ S.run=d.run||1; S.echoes=d.echoes||0; S.totalRuns=d.totalRuns||0; S.bestProgress=d.bestProgress||0; S.finishedEndings=d.finishedEndings||[]; S.tagBag=d.tagBag||[]; S.equippedTags=d.equippedTags||[]; S.worldStory=d.worldStory||{}; S.storyDone=d.storyDone||[]; S.wsVars=d.wsVars||{}; S.aiCleared=d.aiCleared||[]; S.survBest=d.survBest||{}; S.survCleared=d.survCleared||[]; S.voice=d.voice||null; S.permaStat=d.permaStat||{}; S._milestones=d._milestones||[]; S._guides=d._guides||[]; S.achievements=d.achievements||[]; S.quality=d.quality||'full'; S.favor=d.favor||{}; S.trust=d.trust||{}; S._wins=d._wins||0; S._fumbTotal=d._fumbTotal||0; S._permSum=d._permSum||0; S._runCrits=d._runCrits||0; S._codex=d._codex||{}; S._codexLineDone=d._codexLineDone||{}; S._deaths=d._deaths||0; S._rerolls=d._rerolls||0; S._clsClears=d._clsClears||{}; S.title=d.title||''; S._seenNodes=d._seenNodes||[]; S.customClasses=d.customClasses||S.customClasses||[]; S.customSkills=d.customSkills||S.customSkills||{}; } }catch(e){}
-  const _ccs=localStorage.getItem('echo_custom_classes'); if(_ccs){ try{ S.customClasses=JSON.parse(_ccs)||[]; }catch(_){} }
-  const _csk=localStorage.getItem('echo_custom_skills'); if(_csk){ try{ S.customSkills=JSON.parse(_csk)||{}; }catch(_){} }
+  try{
+    const raw = storageGet(STORE_KEY);
+    const d = raw ? JSON.parse(raw) : null;
+    if(d && typeof d==='object' && !Array.isArray(d)){
+      for(const k of STATE_KEYS.cross.concat(STATE_KEYS.arena)){
+        S[k] = d[k] || freshSaveDefault(k);
+      }
+    }
+  }catch(_){}
+  const _ccs=storageGet('echo_custom_classes'); if(_ccs){ try{ S.customClasses=JSON.parse(_ccs)||[]; }catch(_){} }
+  const _csk=storageGet('echo_custom_skills'); if(_csk){ try{ S.customSkills=JSON.parse(_csk)||{}; }catch(_){} }
   if(S.cls && !classById(S.cls)){ S.cls=null; }  // 自定义职业资产缺失时自愈，避免渲染崩溃
 }
 /* ---------- 第四十四轮：存档键显式登记（STATE_KEYS） ----------
@@ -7977,8 +8030,8 @@ function saveSave(){
   try{
     const _out = {}, _all = STATE_KEYS.cross.concat(STATE_KEYS.arena);
     for(const _k of _all){ _out[_k] = (S[_k] === undefined) ? _SAVE_DEFAULTS[_k] : S[_k]; }
-    localStorage.setItem(STORE_KEY, JSON.stringify(_out));
-  }catch(e){}
+    return storageSet(STORE_KEY, JSON.stringify(_out));
+  }catch(_){ return false; }
 }
 /* ---------- 存档 / 读档（完整状态） ---------- */
 const SAVE_PREFIX='echo_city_save_';
@@ -8017,10 +8070,6 @@ function deleteSlot(slot){ try{ storageRemove(SAVE_PREFIX+slot); }catch(e){} }
 
 /* ===== 第十九轮：性能与容错（存储兜底/多槽自动存档/战斗日志裁剪/画质档位） ===== */
 const AUTO_KEY='echo-city-auto-idx';
-const AUTO_MEM={};
-function storageGet(k){ try{ return localStorage.getItem(k); }catch(e){ return (k in AUTO_MEM)? AUTO_MEM[k] : null; } }
-function storageSet(k,v){ try{ localStorage.setItem(k,v); return true; }catch(e){ AUTO_MEM[k]=v; return false; } }
-function storageRemove(k){ try{ localStorage.removeItem(k); }catch(e){ delete AUTO_MEM[k]; } }
 /* 战斗日志 DOM 裁剪：仅常驻最近 15 条，更早历史折叠查看（防几十回合后 DOM 爆炸） */
 function toggleBattleHist(){
   if(!CB) return;
@@ -8055,7 +8104,7 @@ window.addEventListener('error', function(e){
     window._errLog = window._errLog || [];
     window._errLog.push({t:Date.now(), m:msg});
     if(window._errLog.length>20) window._errLog.splice(0, window._errLog.length-20);
-    try{ const prev=JSON.parse(localStorage.getItem('echo_err_log')||'[]'); prev.push({t:Date.now(), m:msg}); while(prev.length>20) prev.shift(); localStorage.setItem('echo_err_log', JSON.stringify(prev)); }catch(_){}
+    try{ const prev=JSON.parse(storageGet('echo_err_log')||'[]'); prev.push({t:Date.now(), m:msg}); while(prev.length>20) prev.shift(); storageSet('echo_err_log', JSON.stringify(prev)); }catch(_){}
     if(typeof console!=='undefined' && console.error){ try{ console.error('[回响之城·故障]', msg); }catch(_){} }
     if(window._errCount<=3){ setTimeout(function(){ try{ toastBanner('⚠ 游戏遇到小故障 #'+window._errCount, msg.slice(0,72)+'… 已记录，刷新可恢复进度。', '#ffb64d'); }catch(_){} }, 400); }
   }catch(_){}
@@ -8528,7 +8577,7 @@ function renderCustomClass(){
     const role = CUST_STAT_NAMES.map((n,i)=>alloc[CUST_STAT_KEYS[i]]? n+'+'+alloc[CUST_STAT_KEYS[i]] : null).filter(Boolean).join(' ') + ' · 自定义';
     const c = {id, name:nm, role, desc:`由你亲手铸造的专属职业「${nm}」：属性倾向 ${role}，初始技能 ${picked.map(x=>(SKILLS[x]||(S.customSkills||{})[x]||{name:x}).name).join('、')}。`, str:alloc.str, agi:alloc.agi, int:alloc.int, cha:alloc.cha, con:alloc.con, per:alloc.per, maxHp:6, weapon:null, armor:null, skills:picked.slice(0,3), pool:allSkills()};
     S.customClasses = S.customClasses||[]; S.customClasses.push(c);
-    try{ localStorage.setItem('echo_custom_classes', JSON.stringify(S.customClasses)); }catch(_){}
+    try{ storageSet('echo_custom_classes', JSON.stringify(S.customClasses)); }catch(_){}
     toastBanner('职业已创建', `「${nm}」已永久加入职业库，下次轮回也能选。`, '#7ef0c0');
     renderClassSelect();
   };
@@ -8536,7 +8585,7 @@ function renderCustomClass(){
 }
 function ccDelete(id){
   S.customClasses = (S.customClasses||[]).filter(c=>c.id!==id);
-  try{ localStorage.setItem('echo_custom_classes', JSON.stringify(S.customClasses)); }catch(_){}
+  try{ storageSet('echo_custom_classes', JSON.stringify(S.customClasses)); }catch(_){}
   renderCustomClass();
 }
 function renderSkillForge(){
@@ -8675,7 +8724,7 @@ function renderSkillForge(){
     }
     S.customSkills = S.customSkills||{}; S.customSkills[id]=sk;
     if(!S.skillPool.includes(id)) S.skillPool.push(id);
-    try{ localStorage.setItem('echo_custom_skills', JSON.stringify(S.customSkills)); }catch(_){}
+    try{ storageSet('echo_custom_skills', JSON.stringify(S.customSkills)); }catch(_){}
     toastBanner('技能已铸', `「${nm}」已永久加入技能库，可用于自定义职业。`, '#7ef0c0');
     renderSkillForge();
   };
@@ -8683,7 +8732,7 @@ function renderSkillForge(){
 }
 function sfDelete(id){
   delete S.customSkills[id];
-  try{ localStorage.setItem('echo_custom_skills', JSON.stringify(S.customSkills)); }catch(_){}
+  try{ storageSet('echo_custom_skills', JSON.stringify(S.customSkills)); }catch(_){}
   renderSkillForge();
 }
 
@@ -10508,7 +10557,7 @@ function aiWorldPick(){
   const box=$('ai-scenepick');
   const list=Object.keys(AI_META).map(k=>{
     const m=AI_META[k];
-    return '<div class="ai-witem" onclick=\'aiStart('+JSON.stringify(k)+')\'><b>'+esc(m.name)+'</b><span>'+esc(m.style)+' · '+(S.aiCleared&&S.aiCleared.indexOf(k)>=0?'已通关':'未通关')+'</span></div>';
+    return '<div class="ai-witem" data-action="aiStart" data-args=\''+JSON.stringify([k])+'\'><b>'+esc(m.name)+'</b><span>'+esc(m.style)+' · '+(S.aiCleared&&S.aiCleared.indexOf(k)>=0?'已通关':'未通关')+'</span></div>';
   }).join('');
   box.innerHTML='<h3>选择叙事场景（21 个）</h3><div class="ai-wlist">'+list+'</div><button data-action="aiWorldPickHide">收起</button>';
   box.style.display = box.style.display==='none'?'block':'none';
@@ -12376,7 +12425,13 @@ document.addEventListener('click', function(e){
   if(typeof fn !== 'function') return;
   let args = [];
   const raw = el.getAttribute('data-args');
-  if(raw){ try{ args = JSON.parse(raw); }catch(_e){ args = []; } }
+  if(raw){
+    try{
+      const parsed = JSON.parse(raw);
+      if(!Array.isArray(parsed)) return;
+      args = parsed;
+    }catch(_e){ return; }
+  }
   fn.apply(null, args);
 });
 document.addEventListener('DOMContentLoaded', boot);

@@ -1,0 +1,21 @@
+{
+  "name": "echo-city",
+  "version": "1.0.0",
+  "description": "文字类肉鸽 × 安科骰子 × 网游文天赋 × 多剧情多结局的单文件网页游戏。",
+  "private": true,
+  "main": "_smoke.js",
+  "scripts": {
+    "build": "node build.js",
+    "check:build": "node build.js --check",
+    "check:syntax": "node --check src/storage.js && node --check src/game.js && node --check build.js && node --check _validate.js && node --check _smoke.js",
+    "validate": "node _validate.js",
+    "smoke": "node _smoke.js",
+    "test": "npm run check:build && npm run check:syntax && npm run validate && npm run smoke"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "jsdom": "^30.0.1"
+  }
+}
