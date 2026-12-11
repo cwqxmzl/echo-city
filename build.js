@@ -27,16 +27,26 @@ const SOURCE_FILES = [
 ];
 const MARKER = '<script>\n/*__ECHO_CITY_SCRIPTS__*/\n</script>';
 
+// 统一换行符：Windows 与 Linux 检出的行尾可能不同（CRLF / LF），
+// 不做归一化的话同一份源码在不同平台会生成不同的 index.html，CI 的 --check 会失败。
+function toLF(text) {
+  return text.replace(/\r\n?/g, '\n');
+}
+
+function readText(file) {
+  return toLF(fs.readFileSync(file, 'utf8')).replace(/^\uFEFF/, '');
+}
+
 function normalizeSource(source, file) {
   if (/^\s*<script\b/i.test(source)) {
     throw new Error(`${path.relative(ROOT, file)} 应只包含 JavaScript，不应包含 <script> 标签`);
   }
   // 避免源码中的文本提前关闭宿主 HTML 的 script 元素。
-  return source.replace(/^\uFEFF/, '').replace(/<\/script/gi, '<\\/script').trim() + '\n';
+  return toLF(source).replace(/<\/script/gi, '<\\/script').trim() + '\n';
 }
 
 function render() {
-  const template = fs.readFileSync(TEMPLATE_FILE, 'utf8');
+  const template = readText(TEMPLATE_FILE);
   if (!template.includes(MARKER)) {
     throw new Error(`index.template.html 缺少唯一构建标记：${MARKER}`);
   }
@@ -44,7 +54,7 @@ function render() {
     throw new Error('index.template.html 中构建标记必须且只能出现一次');
   }
   const source = SOURCE_FILES
-    .map(file => normalizeSource(fs.readFileSync(file, 'utf8'), file))
+    .map(file => normalizeSource(readText(file), file))
     .join('\n');
   // 使用函数替换，避免源码里的 $& / $' 等被 String.replace 当作替换模式。
   return template.replace(MARKER, () => `<script>\n${source}</script>`);
@@ -52,7 +62,7 @@ function render() {
 
 const output = render();
 if (process.argv.includes('--check')) {
-  const current = fs.readFileSync(OUTPUT_FILE, 'utf8');
+  const current = fs.existsSync(OUTPUT_FILE) ? readText(OUTPUT_FILE) : '';
   if (current !== output) {
     console.error('❌ index.html 与源码或模板不同步。请运行 npm run build。');
     process.exitCode = 1;
