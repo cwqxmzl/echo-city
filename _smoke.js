@@ -1832,6 +1832,43 @@ step('54.2 连续两次 newRun 后状态归一', () => {
   ok('两次 newRun 后仍无战斗/探索单例', G('CB===null && OP===null'));
 });
 
+console.log('\n== 55. 战斗失败出口契约对齐（数据层 c.lose 真正生效） ==');
+step('55.1 默认 death：战败仍走轮回死亡结算', () => {
+  // _validate.js 一直校验 c.lose 目标存在，但旧实现从不读取 loseNode，战败一律 renderDeath。
+  // 现有数据全部 lose:'death'，因此这里先钉死「默认行为不变」。
+  G('boot(); newRun(); applyClass("sword"); S.stats.agi=1; S.talents=[]; startCombat("ghost","c1_ghost_kill","death");');
+  ok('前置：默认失败出口为 death', G('!!CB && CB.loseNode==="death"'));
+  const r = G(`(function(){
+    var d0=(S._deaths||0);
+    for(var i=0;i<200 && CB;i++){ S.hp=1; combatEnemyTurn(); }
+    var v=document.getElementById('view-death');
+    return JSON.stringify({ cb:CB===null, d:(S._deaths||0)-d0, deathView:!!(v&&v.classList.contains('active')), nodeId:S.nodeId });
+  })()`);
+  const p = (() => { try { return JSON.parse(r); } catch (e) { return {}; } })();
+  ok('战败后清空战斗单例（死亡界面停留期间无残留 CB）', p.cb === true, JSON.stringify(p));
+  ok('默认 lose=death 仍走死亡结算（死亡计数 +1）', p.d === 1, JSON.stringify(p));
+  ok('默认 lose=death 显示死亡界面而非剧情节点', p.deathView === true && p.nodeId !== 'c1_intro', JSON.stringify(p));
+});
+step('55.2 非 death 的失败节点：战败跳转到声明的剧情出口', () => {
+  G('boot(); newRun(); applyClass("sword"); S.stats.agi=1; S.talents=[]; startCombat("ghost","c1_ghost_kill","c1_intro");');
+  ok('前置：失败出口指向剧情节点', G('CB.loseNode==="c1_intro"'));
+  const r = G(`(function(){
+    var d0=(S._deaths||0);
+    for(var i=0;i<200 && CB;i++){ S.hp=1; combatEnemyTurn(); }
+    return JSON.stringify({ cb:CB===null, d:(S._deaths||0)-d0, nodeId:S.nodeId });
+  })()`);
+  const p = (() => { try { return JSON.parse(r); } catch (e) { return {}; } })();
+  ok('战败进入声明的失败节点', p.nodeId === 'c1_intro', JSON.stringify(p));
+  ok('非 death 失败出口不再强制死亡结算', p.d === 0, JSON.stringify(p));
+  ok('跳转后同样清空战斗单例', p.cb === true, JSON.stringify(p));
+  G('S.nodeId="map";');
+});
+step('55.3 数据层失败出口与实现对齐（全量数据扫描）', () => {
+  const bad = G(`(function(){ var bad=[]; for(var id in NODES){ var n=NODES[id]; (n.choices||[]).forEach(function(c){ if(c.kind==='combat'){ if(c.lose!=='death' && !NODES[c.lose]) bad.push(id+':'+c.lose); } }); } return JSON.stringify(bad); })()`);
+  ok('全部战斗失败出口目标均存在（c.lose 与实现口径一致）', bad === '[]', String(bad));
+  ok('战斗失败结算入口已实现（combatDefeat）', G('typeof combatDefeat==="function"'));
+});
+
 console.log('\n== 汇总 ==');
 console.log('通过:', pass, ' 失败:', fail);
 console.log('errors count:', errors.length);

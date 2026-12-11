@@ -9918,7 +9918,7 @@ function combatEnemyTurn(){
       CB._eternalInv=true; S.hp = 1; updateHUD();
       combatLog(`——「永恒防御 · 无敌·金」：金色的光罩在你身上一闪，致命一击被 100% 挡下！（生命 1/${S.maxHp}）`, 'crit');
     }
-    if(S.hp<=0){ renderDeath(); return; }
+    if(S.hp<=0){ combatDefeat(); return; }
   } else {
     dmg = Math.max(1, dmg);
     allyTakeDamage(target, dmg);
@@ -9986,6 +9986,23 @@ function combatAutoStep(){
   if(best){ combatUseSkill(best); return; }
   // 4) 平A
   combatPlayerAttack(false);
+}
+/* 战斗失败结算：把数据层声明的 c.lose（战斗失败出口）真正接上。
+   _validate.js 一直在校验 c.lose 的目标存在，但旧实现从不读取 loseNode，战败一律走死亡。
+   约定：
+   - lose === 'death'（现有全部数据）→ 沿用「轮回·小憩」死亡结算，可见行为不变；
+   - lose 指向任意剧情节点 → 走该失败出口（可用于「战败被俘 / 撤退 / 分支继续」等剧情），
+     不再强制死亡。
+   与 combatVictory 保持一致：结束战斗先清空单例 CB，避免死亡/剧情界面停留期间旧战斗残留。 */
+function combatDefeat(){
+  const loseNode = (CB && CB.loseNode) || 'death';
+  combatAutoStop();
+  CB = null;
+  if(loseNode && loseNode !== 'death'){
+    gotoNode(loseNode);
+    return;
+  }
+  renderDeath();
 }
 function combatVictory(){
   const e = ENEMIES[CB.id];
