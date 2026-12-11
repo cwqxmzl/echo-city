@@ -8,7 +8,7 @@ on:
 
 jobs:
   test:
-    name: 构建校验与冒烟测试
+    name: 构建校验 / 冒烟 / 随机走查
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
@@ -26,3 +26,8 @@ jobs:
       # 依次执行：构建同步检查 → 语法检查 → 数据图校验 → jsdom 冒烟
       - name: 运行完整测试
         run: npm test
+
+      # 固定种子的随机点击走查：只断言全程无未捕获运行时错误。
+      # 与冒烟分开跑，失败时定位更清晰；耗时约 25 秒。
+      - name: 运行随机走查（fuzz）
+        run: npm run fuzz

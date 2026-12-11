@@ -10,6 +10,7 @@
     "check:syntax": "node scripts/check-syntax.js",
     "validate": "node _validate.js",
     "smoke": "node _smoke.js",
+    "fuzz": "node _fuzz.js",
     "test": "npm run check:build && npm run check:syntax && npm run validate && npm run smoke"
   },
   "keywords": [],
